@@ -70,7 +70,7 @@ def test_every_site_value_comes_from_site_vars_and_the_example_names_each_one():
     compose = (REPO / "deploy" / "compose.yaml").read_text()
     used = set(re.findall(r"\$\{([A-Z_]+):\?set in site\.vars\}", compose))
     assert used == {"DEPLOY_UID", "DEPLOY_GID", "AMT_ALLOWED_HOSTS", "AMT_PUBLIC_BASE_URL", "AMT_VIEWER_PUBLIC_BASE_URL",
-                    "AMT_CONSOLE_ORIGIN", "AMT_CONSOLE_RP_ID", "AMT_DEFAULT_DEVICE"}
+                    "AMT_CONSOLE_ORIGIN", "AMT_CONSOLE_RP_ID", "AMT_DEFAULT_DEVICE", "SHIPYARD_REGISTRY"}
     example = (REPO / "deploy" / "site.vars.example").read_text()
     assert used == set(re.findall(r"^([A-Z_]+)=", example, re.M))
     for line in compose.splitlines():
