@@ -632,7 +632,7 @@ Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.
    ```bash
    cd /srv/amt-mcp
    mv src src.prev && mv src.new src          # src.prev is the rollback copy
-   dc up -d --build amt-mcp                   # or amt-console, or both service names
+   dc pull amt-mcp && dc up -d amt-mcp        # or amt-console, or both; the image comes from the Shipyard registry
    ```
 
    A change to `amt-mcp.env` or `site.vars` also needs `dc up -d <service>`: they are read when the container is created, not on a signal. Add `--force-recreate` if compose reports nothing to do.
@@ -645,14 +645,14 @@ Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.
    ```
 
    Read the version back: POST `initialize` to the container (on the Docker host, `http://127.0.0.1:8765/mcp`, headers `Content-Type: application/json` and `Accept: application/json, text/event-stream`). `serverInfo.version` must equal `__version__` in `amt_server.py` at the deployed commit; a reply of the SDK's own version (for example `1.26.0`) means the old image is still running. A tokenless `tools/call` must still be refused. From the repo on any LAN machine, `python3 deploy/verify_endpoint.py` runs both checks against the public mount `https://amt.example.net/mcp` with no bearer: four `ok` lines (bare GET 406, `serverInfo` equal to `__version__`, 23 tools, tokenless call refused). A 404 means the proxy rule is gone. Then the checks in [2](#2-daily-checks): the Fleet page reads every server; `amt_devices list` returns your servers with `source: "file"`; a harmless read (`amt_status` on one server) succeeds; sign in to the console. A container that restarts in a loop with `refusing to start the HTTP mount: AMT_BEARER_SHA256 is unset ...` has lost its `amt-mcp.env` hash (exit status 2).
-4. Keep `src.prev` until you are satisfied, then remove it. Tag the running image first (`docker tag amt-mcp:local amt-mcp:prev`) so a rollback needs no rebuild. Bump `__version__` with any change to a serving module; the policy is in the README (Versioning).
+4. Keep `src.prev` until you are satisfied, then remove it. Note the running dated label first (`docker inspect`) so a rollback is setting `image:` back to it, with no rebuild. Bump `__version__` with any change to a serving module; the policy is in the README (Versioning).
 
 **Roll back.**
 
 ```bash
 cd /srv/amt-mcp
 mv src src.bad && mv src.prev src
-dc up -d --build amt-mcp
+dc pull amt-mcp && dc up -d amt-mcp
 ```
 
 Keep `src.bad` for diagnosis. That reverts code only. The other rollback files are one generation deep and belong to data changes, not to code:

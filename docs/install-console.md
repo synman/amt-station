@@ -299,7 +299,7 @@ The console container mounts exactly three paths: `console-data`, `console-vault
 
    ```bash
    docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . \
-     up -d --build amt-console
+     pull amt-console && docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d amt-console
    ```
 
 5. **Read its log:**
@@ -634,14 +634,14 @@ file and the vault in a backup that more people can read than can read the vault
 1. Update `src/` to the revision you want. Upgrade the console and amt-mcp from the same revision: the
    console's tool table is pinned to amt-mcp's tool schemas (`console/mcp_client.py`, `TOOLS`), and a
    console older or newer than its amt-mcp can miss or reject a tool.
-2. Optionally keep the running image for a rollback: `docker tag amt-console:local amt-console:prev`.
-3. Rebuild and recreate: `docker compose --env-file ./site.vars -f src/deploy/compose.yaml
-   --project-directory . up -d --build amt-console` (add `amt-mcp` when it changed).
+2. Note the dated label the console runs now (`docker inspect`), for a rollback. The Shipyard release builds the new image and moves `latest`.
+3. Pull and recreate: `docker compose --env-file ./site.vars -f src/deploy/compose.yaml
+   --project-directory . pull amt-console`, then the same with `up -d amt-console` (add `amt-mcp` when it changed).
 4. Expect: a few seconds of proxy 502 while the container restarts; signed-in sessions survive (they are
    in `sessions.json`); open KVM and SOL embeds remint their keys; the bearer is re-read from the vault.
    A KVM mirror or SOL terminal that is running lives in amt-mcp and is unaffected by a console restart.
-5. Rollback: retag `amt-console:prev` as `amt-console:local` and run `up -d amt-console` without
-   `--build`.
+5. Rollback: set the amt-console `image:` to the previous dated label `<registry>/amt-console:YYYY-MM-DD-HH_MM_SS`
+   and run `up -d amt-console`.
 
 ## 13. Keeping this guide current
 

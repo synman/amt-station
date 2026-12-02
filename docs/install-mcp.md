@@ -12,7 +12,7 @@ There are two ways to run it.
 
 | | Local | Docker |
 |---|---|---|
-| Command | `python3 amt_server.py` (HTTP) or `python3 amt_server.py --transport stdio` | `docker compose ... up -d --build amt-mcp` from `deploy/compose.yaml` |
+| Command | `python3 amt_server.py` (HTTP) or `python3 amt_server.py --transport stdio` | `docker compose ... pull amt-mcp` then `up -d amt-mcp` from `deploy/compose.yaml` (the image comes from the Shipyard registry) |
 | Listens on | HTTP: `127.0.0.1:8765`, endpoint `/mcp`. stdio: no socket | Host loopback only: `127.0.0.1:8765` (MCP) and `127.0.0.1:8766` (viewer pages) |
 | Bearer check | HTTP: every tool call. stdio: none (the process boundary is the control) | Every tool call |
 | Credentials | The vault your user can read | A dedicated vault holding only this server's entries |
@@ -299,7 +299,7 @@ Run these in `/srv/amt-mcp` as the deploy user unless noted.
 6. **Build and start.**
 
    ```bash
-   docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d --build amt-mcp
+   docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . pull amt-mcp && docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d amt-mcp
    docker logs amt-mcp
    ```
 
@@ -555,7 +555,7 @@ Errors raised inside a tool reach the client as `Error executing tool <name>: <m
 2. Rebuild and restart from the deploy directory:
 
    ```bash
-   docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d --build amt-mcp
+   docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . pull amt-mcp && docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d amt-mcp
    ```
 
 3. Repeat the checks in section 9.
