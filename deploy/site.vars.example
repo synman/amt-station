@@ -19,3 +19,6 @@ AMT_CONSOLE_RP_ID=amt-console.example.com
 
 # The server (a key in config/devices.json) a tool call that names no device acts on.
 AMT_DEFAULT_DEVICE=my-server-1
+
+# The registry host the Shipyard release pushes amt-mcp and amt-console to (no scheme).
+SHIPYARD_REGISTRY=registry.example.internal

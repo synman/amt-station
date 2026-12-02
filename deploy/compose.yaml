@@ -1,5 +1,6 @@
 # amt-mcp and its management console on a Docker host. Run from the deploy directory with:
-#   docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d --build
+#   docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d
+# The images come from the registry (SHIPYARD_REGISTRY): the Shipyard release builds both from a git archive of a commit and pushes them.
 # Every site value (host names, origins, the uid) comes from site.vars in that directory: copy
 # deploy/site.vars.example there and fill it in. A value left unset stops compose before anything starts.
 # Layout under the deploy directory (all owned by the deploy user, DEPLOY_UID):
@@ -28,12 +29,21 @@
 # started with bind=0.0.0.0.
 services:
   amt-mcp:
-    build:
-      context: ./src
-    image: amt-mcp:local
+    image: ${SHIPYARD_REGISTRY:?set in site.vars}/amt-mcp:latest
     container_name: amt-mcp
     user: "${DEPLOY_UID:?set in site.vars}:${DEPLOY_GID:?set in site.vars}"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8765), 5).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     env_file: ./amt-mcp.env
     environment:
       HOME: /data
@@ -66,16 +76,24 @@ services:
   # relays the viewer pages from AMT_VIEWER_PUBLIC_BASE_URL under its own /embed/ path; amt-mcp names the console's
   # origin (above) for upload and intake CORS. For the bearer, amt-mcp.env holds AMT_CONSOLE_BEARER_SHA256.
   amt-console:
-    build:
-      context: ./src
-      dockerfile: console/Dockerfile
-    image: amt-console:local
+    image: ${SHIPYARD_REGISTRY:?set in site.vars}/amt-console:latest
     container_name: amt-console
     # Docker's default bridge (172.17.0.0/16): a proxy that admits only the LAN and that bridge lets the console's own
     # calls to AMT_CONSOLE_MCP_URL through. A compose network (172.24/16) would need its own allow rule.
     network_mode: bridge
     user: "${DEPLOY_UID:?set in site.vars}:${DEPLOY_GID:?set in site.vars}"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8767), 5).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       HOME: /console-data
       AMT_CONSOLE_BIND: 0.0.0.0

@@ -1,5 +1,5 @@
-# amt-console: the management console's backend and static client. Built by deploy/compose.yaml.
-# Build from the repository root:  docker build -f console/Dockerfile .   (deploy/compose.yaml does this)
+# amt-console: the management console's backend and static client. The Shipyard release builds it from a git archive of a commit
+# (dockerfile console/Dockerfile, context: repo root).
 # The base image is pinned by tag, as the amt-mcp image is (a digest pin needs a registry lookup, owed at deploy time).
 FROM python:3.12.7-slim-bookworm
 

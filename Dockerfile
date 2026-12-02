@@ -1,4 +1,4 @@
-# amt-mcp: gated streamable-HTTP MCP server. Built by deploy/compose.yaml.
+# amt-mcp: gated streamable-HTTP MCP server. The Shipyard release builds it from a git archive of a commit (context: repo root).
 # The base image is pinned by tag (a digest pin needs a registry lookup, owed at deploy time).
 # mcp is pinned to the version this skeleton was developed against; re-verify it against the deploy target's venv before shipping.
 FROM python:3.12.7-slim-bookworm

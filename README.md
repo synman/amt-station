@@ -95,6 +95,11 @@ start without it. A real deployment runs both services with `deploy/compose.yaml
 values in `site.vars` (see `deploy/site.vars.example`). The [install guide](docs/install-mcp.md)
 walks through both.
 
+Images come from the registry, not a local build. The Shipyard release builds both images from a
+git archive of a commit and pushes them to `SHIPYARD_REGISTRY`; `docker compose pull` then
+`up -d` runs them. To roll back, pin `image:` to a previous dated label `YYYY-MM-DD-HH_MM_SS`
+in `deploy/compose.yaml` and `up -d` again.
+
 ## Repository layout
 
 | Path | What |
