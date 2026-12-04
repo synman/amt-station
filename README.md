@@ -97,7 +97,7 @@ walks through both.
 
 Images come from the registry, not a local build: a release builds both images from one commit under
 one dated label and pushes them to `SHIPYARD_REGISTRY`, and Watchtower rolls both containers when
-`latest` moves. To roll back, move `latest` back for both images. Steps:
+`latest` moves. To roll back, restore `src/` first when it changed, then move `latest` back for both images. Steps:
 [operators-guide.md, section 13](docs/operators-guide.md#13-deploying-an-update).
 
 ## Repository layout
@@ -119,7 +119,7 @@ The version of record is `__version__` in `amt_server.py`, plain semver `MAJOR.M
 
 - **Bump with every change to a serving file**, the modules and the vendored tree the Dockerfile copies into the image. A new tool or new behaviour is MINOR, a fix or a wording change to a description, docstring or the server instructions is PATCH, a removed or renamed tool or a changed parameter or return shape is MAJOR. The owner judges each step. A docs-, test-, deploy- or console-only change needs no bump.
 - **Gate:** `hooks/version_bump_gate.py` is a repo-local pre-commit hook that blocks a commit staging a serving file while `__version__` is unchanged against HEAD. Install it once per clone with `python3 hooks/version_bump_gate.py --install`.
-- **Commit subject ends with the version**, for example `Add a tool, 1.1.0`. No tags and no changelog; the commit is the release, and a push stays operator-gated.
+- **Commit subject ends with the version**, for example `Add a tool, 1.1.0`. No tags and no changelog; the commit is the version of record, and a push stays operator-gated.
 - **Read the running version back after every deploy:** POST an `initialize` to the container and check `serverInfo.version` equals `__version__` at the deployed commit, then make one authenticated tool call.
 
 ## Tests

@@ -544,7 +544,7 @@ Errors raised inside a tool reach the client as `Error executing tool <name>: <m
 
 ## 11. Upgrading
 
-Upgrades, the release of both images under one label, and rollback by moving `latest` back for both images follow [operators-guide.md, section 13](operators-guide.md#13-deploying-an-update). The data rollback files are below.
+Upgrades, the release of both images under one label, and rollback (restore `src/` first when it changed, then move `latest` back for both images) follow [operators-guide.md, section 13](operators-guide.md#13-deploying-an-update). The data rollback files are below.
 
 What survives an upgrade: everything outside `src/`. The devices file (`config/devices.json`), the dedicated vault (`vault/`), `amt-mcp.env`, `site.vars`, `data/` and `iso/` are bind-mounted from the host and are not touched by a new image. Compare `site.vars` with the new `deploy/site.vars.example` for lines added in the new version, since Compose rejects a missing one.
 
