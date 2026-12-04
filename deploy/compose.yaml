@@ -1,6 +1,7 @@
 # amt-mcp and its management console on a Docker host. Run from the deploy directory with:
 #   docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d
-# The images come from the registry (SHIPYARD_REGISTRY): the Shipyard release builds both from a git archive of a commit and pushes them.
+# The images come from the registry (SHIPYARD_REGISTRY): a release builds both from one commit under one dated label.
+# Release, deploy and rollback steps: docs/operators-guide.md, section 13. Never edit image: here to roll back.
 # Every site value (host names, origins, the uid) comes from site.vars in that directory: copy
 # deploy/site.vars.example there and fill it in. A value left unset stops compose before anything starts.
 # Layout under the deploy directory (all owned by the deploy user, DEPLOY_UID):

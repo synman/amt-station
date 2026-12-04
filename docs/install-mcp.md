@@ -544,22 +544,7 @@ Errors raised inside a tool reach the client as `Error executing tool <name>: <m
 
 ## 11. Upgrading
 
-1. Put the new code in place. `tar -x` over `src/` does not delete files that were removed, so extract into a fresh directory and swap:
-
-   ```bash
-   cd /srv/amt-mcp
-   mkdir src.new && git archive <ref> | tar -x -C src.new     # run git in a clone; or pipe over ssh as in step 2
-   mv src src.prev && mv src.new src
-   ```
-
-2. Pull and recreate from the deploy directory (the image is built by the Shipyard release, never here):
-
-   ```bash
-   docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . pull amt-mcp && docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d amt-mcp
-   ```
-
-3. Repeat the checks in section 9.
-4. To roll back the code, roll back the images: before the upgrade, note the running dated label (`docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-mcp)` prints `<registry>/amt-mcp@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-mcp/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-mcp/manifests/<tag>`) equals that digest); to roll back, `skopeo copy --multi-arch all` that label to `latest` for both `amt-mcp` and `amt-console`, off the host, and let Watchtower roll them or pull and `up -d`. Swapping `src.prev` back alone does not, since `latest` still names the new release. The data rollback files are below.
+Upgrades, the release of both images under one label, and rollback by moving `latest` back for both images follow [operators-guide.md, section 13](operators-guide.md#13-deploying-an-update). The data rollback files are below.
 
 What survives an upgrade: everything outside `src/`. The devices file (`config/devices.json`), the dedicated vault (`vault/`), `amt-mcp.env`, `site.vars`, `data/` and `iso/` are bind-mounted from the host and are not touched by a new image. Compare `site.vars` with the new `deploy/site.vars.example` for lines added in the new version, since Compose rejects a missing one.
 

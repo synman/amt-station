@@ -609,34 +609,29 @@ If the server is paused but reachable and you only need to look at it, the **Sta
 
 ## 13. Deploying an update
 
-Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.md) (Upgrading) and [install-console.md](install-console.md). This section adds what a day-two update means for a running system.
+Initial installation is in [install-mcp.md](install-mcp.md) and [install-console.md](install-console.md). This section is the one upgrade and rollback procedure for both images; the install guides point here.
 
 **Before you start.**
 
-- **A release restarts both containers within about a minute of `latest` moving** (Watchtower on the Docker host polls every 60 s, and one release moves `latest` for both images), so do every check below before you move `latest`, never during a flap. **Restarting `amt-mcp` ends everything it holds in memory:** running mirrors and terminals (and their recordings), IDE-R mounts, unused one-time upload and intake URLs, and background image downloads. Stop recordings and wait for their MP4 to appear, unmount images, and check the Fleet banner and the **Held** filter first. An in-flight tool call is cut off. Restarting `amt-console` drops what the console keeps in memory (viewer-frame keys, so open frames remount; upload and intake handles not yet used). Passkeys, signed-in sessions and captures are on disk in `console-data/` and survive.
+- **A release restarts both containers within about a minute of `latest` moving** (Watchtower on the Docker host polls every 60 s, and a release moves `latest` for both images). Do every check below before you move `latest`, never during a flap. **Restarting `amt-mcp` ends everything it holds in memory:** running mirrors and terminals (and their recordings), IDE-R mounts, unused one-time upload and intake URLs, and background image downloads. Stop recordings and wait for their MP4 to appear, unmount images, and check the Fleet banner and the **Held** filter first. An in-flight tool call is cut off. Restarting `amt-console` drops what the console keeps in memory (viewer-frame keys, so open frames remount; upload and intake handles not yet used). Passkeys, signed-in sessions and captures are on disk in `console-data/` and survive.
 - `site.vars` must exist in the deploy directory, and should be compared with the new `deploy/site.vars.example` for lines added in the new version (compose refuses a missing one).
-- Know your rollback target: the dated label both containers run now. `docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-mcp)` prints `<registry>/amt-mcp@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-mcp/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-mcp/manifests/<tag>`) equals that digest; `amt-console` runs the same label. A release is made off the Docker host. Until this host's node keeps a Shipyard `deploy.env` for this image (the REQUIRED keys of the Shipyard tool's `shipyard/settings.py`, plus `IMAGE_1_NAME=amt-mcp`, `IMAGE_1_DOCKERFILE=Dockerfile`, `IMAGE_1_CONTEXT=.`, `IMAGE_1_CONTAINERS=amt-mcp`, `IMAGE_2_NAME=amt-console`, `IMAGE_2_DOCKERFILE=console/Dockerfile`, `IMAGE_2_CONTEXT=.` and `IMAGE_2_CONTAINERS=amt-console`), it is the Shipyard README's First release of a container, step 3: build a dated label `YYYY-MM-DD-HH_MM_SS` from a committed ref with `docker buildx build ... --push`, then `skopeo copy --multi-arch all` it to `latest`. With that file, `python -m shipyard.release <deploy.env>` does the same and then watches the roll.
+- **Rollback target:** the dated label both containers run now. `docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-mcp)` prints `<registry>/amt-mcp@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-mcp/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-mcp/manifests/<tag>`) equals that digest; `amt-console` runs the same label.
 
 **Steps.**
 
-1. Put the new code beside the old one, from your checkout:
+1. If `deploy/compose.yaml` or anything else under `src/` that the host reads changed, put the new tree beside the old one and swap it in first, so the new images never start on a compose they were not made for:
 
    ```bash
    # on your machine, in the repository, at the commit you mean to deploy
    git archive --format=tar --prefix=src.new/ HEAD | ssh jdoe@198.51.100.10 'tar -x -C /srv/amt-mcp -f -'
+   # on the Docker host
+   cd /srv/amt-mcp && mv src src.prev && mv src.new src
    ```
 
    A fresh directory plus a swap is needed because extracting over `src/` does not delete files that were removed.
-2. Release the commit (see Know your rollback target), which moves `latest` for both images. On the Docker host, swap in the new compose and docs; if Watchtower has not rolled both containers within a few minutes, pull and recreate both:
-
-   ```bash
-   cd /srv/amt-mcp
-   mv src src.prev && mv src.new src          # src.prev keeps the previous compose and docs
-   dc pull && dc up -d                        # both images come from the registry; never build here
-   ```
-
-   A change to `amt-mcp.env` or `site.vars` also needs `dc up -d <service>`: they are read when the container is created, not on a signal. Add `--force-recreate` if compose reports nothing to do.
-3. Verify:
+2. If code or a Dockerfile changed, release the commit. A release builds both images from one committed ref under ONE dated label and moves `latest` for both only after both are pushed, so the two never run different revisions. With a Shipyard `deploy.env` for this host (the REQUIRED keys of the Shipyard tool's `shipyard/settings.py`, plus `IMAGE_1_NAME=amt-mcp`, `IMAGE_1_DOCKERFILE=Dockerfile`, `IMAGE_1_CONTEXT=.`, `IMAGE_1_CONTAINERS=amt-mcp`, `IMAGE_2_NAME=amt-console`, `IMAGE_2_DOCKERFILE=console/Dockerfile`, `IMAGE_2_CONTEXT=.` and `IMAGE_2_CONTAINERS=amt-console`), `python -m shipyard.release <deploy.env>` does exactly that. Without it, follow the Shipyard README's First release of a container, step 3, off the host, with these changes: set `SHA` and `LABEL` once; build twice, `-f "$T/src/Dockerfile"` for `amt-mcp` and `-f "$T/src/console/Dockerfile"` for `amt-console`, both tagged `:$LABEL`; run the two `skopeo copy ... :latest` lines only after both builds pushed.
+3. If only the images changed, Watchtower's roll of both containers is the deploy: wait about a minute. If `src/deploy/compose.yaml`, `amt-mcp.env` or `site.vars` changed, recreate both from the compose file, after the release when there is one: `dc pull && dc up -d`. Recreating from the compose file: the operator, at a terminal on the host, runs `dc pull && dc up -d`. An agent session may not: the Shipyard guard blocks a hand compose `up`, and its sanctioned route, `python -m shipyard.lifecycle deploy nas <container>`, passes no `--env-file`, so it stops at `compose config` on this file's `${...:?set in site.vars}` values. Until Shipyard passes the env file, an agent leaves a compose recreate to the operator. A Watchtower roll is not a recreate from the compose file: it reuses the container's existing settings and changes only the image.
+4. Verify:
 
    ```bash
    dc ps                                      # both services "running", not "restarting"
@@ -644,17 +639,17 @@ Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.
    docker logs --tail 30 amt-console 2>&1
    ```
 
-   Read the version back: POST `initialize` to the container (on the Docker host, `http://127.0.0.1:8765/mcp`, headers `Content-Type: application/json` and `Accept: application/json, text/event-stream`). `serverInfo.version` must equal `__version__` in `amt_server.py` at the deployed commit; a reply of the SDK's own version (for example `1.26.0`) means the old image is still running. A tokenless `tools/call` must still be refused. From the repo on any LAN machine, `python3 deploy/verify_endpoint.py` runs both checks against the public mount `https://amt.example.net/mcp` with no bearer: four `ok` lines (bare GET 406, `serverInfo` equal to `__version__`, 23 tools, tokenless call refused). A 404 means the proxy rule is gone. Then the checks in [2](#2-daily-checks): the Fleet page reads every server; `amt_devices list` returns your servers with `source: "file"`; a harmless read (`amt_status` on one server) succeeds; sign in to the console. A container that restarts in a loop with `refusing to start the HTTP mount: AMT_BEARER_SHA256 is unset ...` has lost its `amt-mcp.env` hash (exit status 2).
-4. Keep `src.prev` until you are satisfied, then remove it. Bump `__version__` with any change to a serving module; the policy is in the README (Versioning).
+   After a release, both running images are the release: for each container, its RepoDigest (the first command in Rollback target, above) equals the `Docker-Content-Digest` of the label you released. This is the check that holds for a Dockerfile-only or console-only change, which bumps no version. Read the version back: POST `initialize` to the container (on the Docker host, `http://127.0.0.1:8765/mcp`, headers `Content-Type: application/json` and `Accept: application/json, text/event-stream`). `serverInfo.version` must equal `__version__` in `amt_server.py` at the deployed commit; a reply of the SDK's own version (for example `1.26.0`) means the old image is still running. A tokenless `tools/call` must still be refused. From the repo on any LAN machine, `python3 deploy/verify_endpoint.py` runs both checks against the public mount `https://amt.example.net/mcp` with no bearer: four `ok` lines (bare GET 406, `serverInfo` equal to `__version__`, 23 tools, tokenless call refused). A 404 means the proxy rule is gone. Then the checks in [2](#2-daily-checks): the Fleet page reads every server; `amt_devices list` returns your servers with `source: "file"`; a harmless read (`amt_status` on one server) succeeds; sign in to the console. A container that restarts in a loop with `refusing to start the HTTP mount: AMT_BEARER_SHA256 is unset ...` has lost its `amt-mcp.env` hash (exit status 2).
+5. Keep `src.prev` until you are satisfied, then remove it. Bump `__version__` with any change to a serving module; the policy is in the README (Versioning).
 
-**Roll back.** The code is in the images, so move `latest` back for both, to the label you noted before the release, off the host; the console and amt-mcp must stay on one revision:
+**Roll back.** The code is in the images, so move `latest` back for both, to the label you noted before the release, off the host; the console and amt-mcp stay on one revision:
 
 ```bash
 skopeo copy --multi-arch all docker://<registry>/amt-mcp:<previous label> docker://<registry>/amt-mcp:latest
 skopeo copy --multi-arch all docker://<registry>/amt-console:<previous label> docker://<registry>/amt-console:latest
 ```
 
-Watchtower rolls both back within about a minute; or `dc pull && dc up -d`. Swapping `src.prev` back alone rolls back nothing that runs; restore it as well when the compose file changed. The next release moves `latest` forward again. The other rollback files are one generation deep and belong to data changes, not to code:
+Watchtower rolls both back within about a minute. If `src/` changed too, swap `src.prev` back (`mv src src.bad && mv src.prev src`) and recreate both from the compose file as step 3 says. The next release moves `latest` forward again. The other rollback files are one generation deep and belong to data changes, not to code:
 
 | File | Holds | Put back with |
 |---|---|---|
