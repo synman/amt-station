@@ -22,6 +22,10 @@ def _block(name):
     return m.group(1)
 
 
+def test_compose_names_its_own_project():
+    assert re.search(r"^name: amt-mcp$", COMPOSE, re.M)
+
+
 def test_each_service_pulls_its_registry_image_and_has_no_build():
     for name in SERVICES:
         block = _block(name)

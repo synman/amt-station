@@ -27,6 +27,8 @@
 # through a TLS reverse proxy on 443 limited to the LAN; nothing here listens on the LAN, and the bearer
 # never travels over plain HTTP. The mirror and serial pages listen inside the container only when
 # started with bind=0.0.0.0.
+# The project is named, never taken from the directory compose runs in.
+name: amt-mcp
 services:
   amt-mcp:
     image: ${SHIPYARD_REGISTRY:?set in site.vars}/amt-mcp:latest

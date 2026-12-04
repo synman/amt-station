@@ -634,14 +634,15 @@ file and the vault in a backup that more people can read than can read the vault
 1. Update `src/` to the revision you want. Upgrade the console and amt-mcp from the same revision: the
    console's tool table is pinned to amt-mcp's tool schemas (`console/mcp_client.py`, `TOOLS`), and a
    console older or newer than its amt-mcp can miss or reject a tool.
-2. Note the dated label the console runs now, for a rollback: find its dated label: `docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-console)` prints `<registry>/amt-console@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-console/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-console/manifests/<tag>`) equals that digest. The Shipyard release builds the new image and moves `latest`.
+2. Note the dated label the console runs now, for a rollback: `docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-console)` prints `<registry>/amt-console@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-console/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-console/manifests/<tag>`) equals that digest. amt-mcp runs the same label. A release builds both images and moves `latest` for both, and Watchtower restarts both within about a minute.
 3. Pull and recreate: `docker compose --env-file ./site.vars -f src/deploy/compose.yaml
-   --project-directory . pull amt-console`, then the same with `up -d amt-console` (add `amt-mcp` when it changed).
+   --project-directory . pull`, then the same with `up -d`, if Watchtower has not rolled both.
 4. Expect: a few seconds of proxy 502 while the container restarts; signed-in sessions survive (they are
    in `sessions.json`); open KVM and SOL embeds remint their keys; the bearer is re-read from the vault.
    A KVM mirror or SOL terminal that is running lives in amt-mcp and is unaffected by a console restart.
-5. Rollback: set the amt-console `image:` to the previous dated label `<registry>/amt-console:YYYY-MM-DD-HH_MM_SS`
-   and run `up -d amt-console`.
+5. Rollback: move `latest` back for both images to the label from step 2, off the host, so the console and
+   amt-mcp stay on one revision: `skopeo copy --multi-arch all docker://<registry>/<image>:<label> docker://<registry>/<image>:latest`
+   for `amt-mcp` and `amt-console`. Watchtower rolls both back, or pull and `up -d`.
 
 ## 13. Keeping this guide current
 

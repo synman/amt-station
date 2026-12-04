@@ -613,9 +613,9 @@ Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.
 
 **Before you start.**
 
-- **Rebuilding `amt-mcp` restarts it, which ends everything it holds in memory:** running mirrors and terminals (and their recordings), IDE-R mounts, unused one-time upload and intake URLs, and background image downloads. Stop recordings and wait for their MP4 to appear, unmount images, and check the Fleet banner and the **Held** filter first. An in-flight tool call is cut off. Rebuilding only `amt-console` drops what the console keeps in memory (viewer-frame keys, so open frames remount; upload and intake handles not yet used). Passkeys, signed-in sessions and captures are on disk in `console-data/` and survive.
+- **A release restarts both containers within about a minute of `latest` moving** (Watchtower on the Docker host polls every 60 s, and one release moves `latest` for both images), so do every check below before you move `latest`, never during a flap. **Restarting `amt-mcp` ends everything it holds in memory:** running mirrors and terminals (and their recordings), IDE-R mounts, unused one-time upload and intake URLs, and background image downloads. Stop recordings and wait for their MP4 to appear, unmount images, and check the Fleet banner and the **Held** filter first. An in-flight tool call is cut off. Restarting `amt-console` drops what the console keeps in memory (viewer-frame keys, so open frames remount; upload and intake handles not yet used). Passkeys, signed-in sessions and captures are on disk in `console-data/` and survive.
 - `site.vars` must exist in the deploy directory, and should be compared with the new `deploy/site.vars.example` for lines added in the new version (compose refuses a missing one).
-- Know your rollback target: the current `src/` is it, if you keep it.
+- Know your rollback target: the dated label both containers run now. `docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-mcp)` prints `<registry>/amt-mcp@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-mcp/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-mcp/manifests/<tag>`) equals that digest; `amt-console` runs the same label. A release is made off the Docker host. Until this host's node keeps a Shipyard `deploy.env` for this image (the REQUIRED keys of the Shipyard tool's `shipyard/settings.py`, plus `IMAGE_1_NAME=amt-mcp`, `IMAGE_1_DOCKERFILE=Dockerfile`, `IMAGE_1_CONTEXT=.`, `IMAGE_1_CONTAINERS=amt-mcp`, `IMAGE_2_NAME=amt-console`, `IMAGE_2_DOCKERFILE=console/Dockerfile`, `IMAGE_2_CONTEXT=.` and `IMAGE_2_CONTAINERS=amt-console`), it is the Shipyard README's First release of a container, step 3: build a dated label `YYYY-MM-DD-HH_MM_SS` from a committed ref with `docker buildx build ... --push`, then `skopeo copy --multi-arch all` it to `latest`. With that file, `python -m shipyard.release <deploy.env>` does the same and then watches the roll.
 
 **Steps.**
 
@@ -627,12 +627,12 @@ Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.
    ```
 
    A fresh directory plus a swap is needed because extracting over `src/` does not delete files that were removed.
-2. On the Docker host, swap in the new compose and docs, then pull and recreate only the service you changed (the code is in the registry image, released first through Shipyard):
+2. Release the commit (see Know your rollback target), which moves `latest` for both images. On the Docker host, swap in the new compose and docs; if Watchtower has not rolled both containers within a few minutes, pull and recreate both:
 
    ```bash
    cd /srv/amt-mcp
-   mv src src.prev && mv src.new src          # src.prev is the rollback copy
-   dc pull amt-mcp && dc up -d amt-mcp        # or amt-console, or both; the image comes from the Shipyard registry
+   mv src src.prev && mv src.new src          # src.prev keeps the previous compose and docs
+   dc pull && dc up -d                        # both images come from the registry; never build here
    ```
 
    A change to `amt-mcp.env` or `site.vars` also needs `dc up -d <service>`: they are read when the container is created, not on a signal. Add `--force-recreate` if compose reports nothing to do.
@@ -645,24 +645,23 @@ Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.
    ```
 
    Read the version back: POST `initialize` to the container (on the Docker host, `http://127.0.0.1:8765/mcp`, headers `Content-Type: application/json` and `Accept: application/json, text/event-stream`). `serverInfo.version` must equal `__version__` in `amt_server.py` at the deployed commit; a reply of the SDK's own version (for example `1.26.0`) means the old image is still running. A tokenless `tools/call` must still be refused. From the repo on any LAN machine, `python3 deploy/verify_endpoint.py` runs both checks against the public mount `https://amt.example.net/mcp` with no bearer: four `ok` lines (bare GET 406, `serverInfo` equal to `__version__`, 23 tools, tokenless call refused). A 404 means the proxy rule is gone. Then the checks in [2](#2-daily-checks): the Fleet page reads every server; `amt_devices list` returns your servers with `source: "file"`; a harmless read (`amt_status` on one server) succeeds; sign in to the console. A container that restarts in a loop with `refusing to start the HTTP mount: AMT_BEARER_SHA256 is unset ...` has lost its `amt-mcp.env` hash (exit status 2).
-4. Keep `src.prev` until you are satisfied, then remove it. Note the running dated label first, so a rollback is setting `image:` back to it, with no rebuild: find its dated label: `docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-mcp)` prints `<registry>/amt-mcp@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-mcp/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-mcp/manifests/<tag>`) equals that digest (the same for `amt-console`). Bump `__version__` with any change to a serving module; the policy is in the README (Versioning).
+4. Keep `src.prev` until you are satisfied, then remove it. Bump `__version__` with any change to a serving module; the policy is in the README (Versioning).
 
-**Roll back.** The code is in the image, so roll back the image: pin `image:` for that service in `src/deploy/compose.yaml` to the dated label you noted in step 4, then recreate it.
+**Roll back.** The code is in the images, so move `latest` back for both, to the label you noted before the release, off the host; the console and amt-mcp must stay on one revision:
 
 ```bash
-cd /srv/amt-mcp
-# in src/deploy/compose.yaml: image: ${SHIPYARD_REGISTRY}/amt-mcp:<previous YYYY-MM-DD-HH_MM_SS label>
-dc up -d amt-mcp
+skopeo copy --multi-arch all docker://<registry>/amt-mcp:<previous label> docker://<registry>/amt-mcp:latest
+skopeo copy --multi-arch all docker://<registry>/amt-console:<previous label> docker://<registry>/amt-console:latest
 ```
 
-Swapping `src.prev` back alone rolls back nothing that runs: `latest` still names the new release, and a pull fetches it again. Restore `src.prev` only when the compose file itself changed, and then still pin the previous label. Unpin it back to `latest` once a fixed release is out. The other rollback files are one generation deep and belong to data changes, not to code:
+Watchtower rolls both back within about a minute; or `dc pull && dc up -d`. Swapping `src.prev` back alone rolls back nothing that runs; restore it as well when the compose file changed. The next release moves `latest` forward again. The other rollback files are one generation deep and belong to data changes, not to code:
 
 | File | Holds | Put back with |
 |---|---|---|
 | `config/.prev-devices.json` | The devices file before the last change (both writers) | [3.6](#36-the-devices-file-and-its-rollback) |
-| `vault/.prev-amt-mcp.vault`, `vault/.prev-amt-mcp.key` | The container vault pair before the last `vault sync` | Make the directory writable (`chmod 700`), rename both over the live pair together, then `chmod 500` again; this follows the sync's own rename procedure and was not run |
+| `vault/.prev-amt-mcp.vault`, `vault/.prev-amt-mcp.key` | The container vault pair before the last `vault sync` | Rename both over the live pair together, keeping the directory 0700 and the files 0600 (the container must write `vault/`; see the `vault_not_writable` row in section 15); this follows the sync's own rename procedure and was not run |
 
-The image pins its base by tag (`python:3.12.7-slim-bookworm`) and does not version-pin its `apt` packages, so a rebuild can pick up newer `tesseract-ocr` and `ffmpeg`. Note any change in OCR behaviour (sign-in aborts with `ocr_*` reasons) after a rebuild.
+The image pins its base by tag (`python:3.12.7-slim-bookworm`) and does not version-pin its `apt` packages, so a new release can pick up newer `tesseract-ocr` and `ffmpeg`. Note any change in OCR behaviour (sign-in aborts with `ocr_*` reasons) after a release.
 
 ## 14. Monitoring and logs
 
