@@ -259,7 +259,7 @@ Under the deploy directory (`/srv/amt-mcp`), owned by the deploy user (`DEPLOY_U
 
 ```
 site.vars               site values, no secret in it
-src/                    this repository (the build context)
+src/                    this repository: the compose file and deploy tools (the host builds nothing)
 vault-cli/         vault-cli's services/ tree (secrets.py and vault_secrets), mounted read-only
 amt-mcp.env             AMT_BEARER_SHA256=..., AMT_CONSOLE_BEARER_SHA256=...   (0600, hashes only)
 console-data/           the console's state, 0700, owned by DEPLOY_UID, mounted read-write at /console-data
@@ -631,7 +631,7 @@ file and the vault in a backup that more people can read than can read the vault
 
 ### Upgrading
 
-Upgrade the console and amt-mcp together, from the same revision: the console's tool table is pinned to amt-mcp's tool schemas (`console/mcp_client.py`, `TOOLS`), and a console older or newer than its amt-mcp can miss or reject a tool. One release builds both images under one label, and rollback moves `latest` back for both: follow [operators-guide.md, section 13](operators-guide.md#13-deploying-an-update). Expect a few seconds of proxy 502 while the console restarts; signed-in sessions survive (they are in `sessions.json`); open KVM and SOL embeds remint their keys; the bearer is re-read from the vault. A KVM mirror or SOL terminal that is running lives in amt-mcp, so an amt-mcp restart ends it.
+Upgrade the console and amt-mcp together, from the same revision: the console's tool table is pinned to amt-mcp's tool schemas (`console/mcp_client.py`, `TOOLS`), and a console older or newer than its amt-mcp can miss or reject a tool. One release builds both images under one label, and rollback moves `latest` back for both; the two can run different revisions for up to about a minute while Watchtower rolls each: follow [operators-guide.md, section 13](operators-guide.md#13-deploying-an-update). Expect a few seconds of proxy 502 while the console restarts; signed-in sessions survive (they are in `sessions.json`); open KVM and SOL embeds remint their keys; the bearer is re-read from the vault. A KVM mirror or SOL terminal that is running lives in amt-mcp, so an amt-mcp restart ends it.
 
 ## 13. Keeping this guide current
 
