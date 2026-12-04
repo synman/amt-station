@@ -552,16 +552,16 @@ Errors raised inside a tool reach the client as `Error executing tool <name>: <m
    mv src src.prev && mv src.new src
    ```
 
-2. Rebuild and restart from the deploy directory:
+2. Pull and recreate from the deploy directory (the image is built by the Shipyard release, never here):
 
    ```bash
    docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . pull amt-mcp && docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d amt-mcp
    ```
 
 3. Repeat the checks in section 9.
-4. To roll back the code: `mv src src.bad && mv src.prev src`, then step 2 again. The data rollback files are below.
+4. To roll back the code, roll back the image: set `image:` for the service in `src/deploy/compose.yaml` to the previous dated registry label (`YYYY-MM-DD-HH_MM_SS`, read with `docker inspect` before the upgrade), then `up -d` that service. Swapping `src.prev` back alone does not, since `latest` still names the new release. The data rollback files are below.
 
-What survives an upgrade: everything outside `src/`. The devices file (`config/devices.json`), the dedicated vault (`vault/`), `amt-mcp.env`, `site.vars`, `data/` and `iso/` are bind-mounted from the host and are not touched by a rebuild. Compare `site.vars` with the new `deploy/site.vars.example` for lines added in the new version, since Compose rejects a missing one.
+What survives an upgrade: everything outside `src/`. The devices file (`config/devices.json`), the dedicated vault (`vault/`), `amt-mcp.env`, `site.vars`, `data/` and `iso/` are bind-mounted from the host and are not touched by a new image. Compare `site.vars` with the new `deploy/site.vars.example` for lines added in the new version, since Compose rejects a missing one.
 
 Rollback files:
 

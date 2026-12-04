@@ -627,7 +627,7 @@ Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.
    ```
 
    A fresh directory plus a swap is needed because extracting over `src/` does not delete files that were removed.
-2. On the Docker host, swap and rebuild only the service you changed:
+2. On the Docker host, swap in the new compose and docs, then pull and recreate only the service you changed (the code is in the registry image, released first through Shipyard):
 
    ```bash
    cd /srv/amt-mcp
@@ -647,15 +647,15 @@ Initial installation and the upgrade basics are in [install-mcp.md](install-mcp.
    Read the version back: POST `initialize` to the container (on the Docker host, `http://127.0.0.1:8765/mcp`, headers `Content-Type: application/json` and `Accept: application/json, text/event-stream`). `serverInfo.version` must equal `__version__` in `amt_server.py` at the deployed commit; a reply of the SDK's own version (for example `1.26.0`) means the old image is still running. A tokenless `tools/call` must still be refused. From the repo on any LAN machine, `python3 deploy/verify_endpoint.py` runs both checks against the public mount `https://amt.example.net/mcp` with no bearer: four `ok` lines (bare GET 406, `serverInfo` equal to `__version__`, 23 tools, tokenless call refused). A 404 means the proxy rule is gone. Then the checks in [2](#2-daily-checks): the Fleet page reads every server; `amt_devices list` returns your servers with `source: "file"`; a harmless read (`amt_status` on one server) succeeds; sign in to the console. A container that restarts in a loop with `refusing to start the HTTP mount: AMT_BEARER_SHA256 is unset ...` has lost its `amt-mcp.env` hash (exit status 2).
 4. Keep `src.prev` until you are satisfied, then remove it. Note the running dated label first (`docker inspect`) so a rollback is setting `image:` back to it, with no rebuild. Bump `__version__` with any change to a serving module; the policy is in the README (Versioning).
 
-**Roll back.**
+**Roll back.** The code is in the image, so roll back the image: pin `image:` for that service in `src/deploy/compose.yaml` to the dated label you noted in step 4, then recreate it.
 
 ```bash
 cd /srv/amt-mcp
-mv src src.bad && mv src.prev src
-dc pull amt-mcp && dc up -d amt-mcp
+# in src/deploy/compose.yaml: image: ${SHIPYARD_REGISTRY}/amt-mcp:<previous YYYY-MM-DD-HH_MM_SS label>
+dc up -d amt-mcp
 ```
 
-Keep `src.bad` for diagnosis. That reverts code only. The other rollback files are one generation deep and belong to data changes, not to code:
+Swapping `src.prev` back alone rolls back nothing that runs: `latest` still names the new release, and a pull fetches it again. Restore `src.prev` only when the compose file itself changed, and then still pin the previous label. Unpin it back to `latest` once a fixed release is out. The other rollback files are one generation deep and belong to data changes, not to code:
 
 | File | Holds | Put back with |
 |---|---|---|
