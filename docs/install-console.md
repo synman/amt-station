@@ -20,7 +20,7 @@ console origin `https://amt-console.example.com`, deploy directory `/srv/amt-mcp
 | 1 | Prerequisites: amt-mcp up, Docker, passkey authenticator, TLS (section 2) | no |
 | 2 | Mint the console bearer, store it in the console's own vault, put its SHA-256 in `amt-mcp.env`, recreate amt-mcp (section 3) | **no**: nothing in `deploy/amt_admin.py` creates the console vault or edits `amt-mcp.env` |
 | 3 | Check amt-mcp's side settings in `site.vars` (section 4) | no (compose requires them) |
-| 4 | Create `console-data/`, fill `site.vars`, build and start `amt-console` (section 6) | compose builds and starts it |
+| 4 | Create `console-data/`, fill `site.vars`, pull and start `amt-console` (section 6) | compose pulls and starts it |
 | 5 | Add the console's reverse-proxy site, and let the console reach the MCP and viewer origins (section 7) | no |
 | 6 | Mint the one-time enrollment code and create the first passkey (section 8) | `amt_admin.py console enroll-code` (or write the file by hand) |
 | 7 | Verify (section 10) | no |
@@ -295,7 +295,7 @@ The console container mounts exactly three paths: `console-data`, `console-vault
    not use those two.
 3. **Do section 3** (vault, hash, amt-mcp recreate) so `console-vault/` is populated and amt-mcp admits
    the token.
-4. **Build and start the console:**
+4. **Pull and start the console:**
 
    ```bash
    docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . \
@@ -634,7 +634,7 @@ file and the vault in a backup that more people can read than can read the vault
 1. Update `src/` to the revision you want. Upgrade the console and amt-mcp from the same revision: the
    console's tool table is pinned to amt-mcp's tool schemas (`console/mcp_client.py`, `TOOLS`), and a
    console older or newer than its amt-mcp can miss or reject a tool.
-2. Note the dated label the console runs now (`docker inspect`), for a rollback. The Shipyard release builds the new image and moves `latest`.
+2. Note the dated label the console runs now, for a rollback: find its dated label: `docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-console)` prints `<registry>/amt-console@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-console/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-console/manifests/<tag>`) equals that digest. The Shipyard release builds the new image and moves `latest`.
 3. Pull and recreate: `docker compose --env-file ./site.vars -f src/deploy/compose.yaml
    --project-directory . pull amt-console`, then the same with `up -d amt-console` (add `amt-mcp` when it changed).
 4. Expect: a few seconds of proxy 502 while the container restarts; signed-in sessions survive (they are

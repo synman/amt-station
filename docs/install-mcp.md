@@ -296,7 +296,7 @@ Run these in `/srv/amt-mcp` as the deploy user unless noted.
 
    If that machine is not the Docker host, copy the file over with a method that keeps mode 0600. Add `AMT_CONSOLE_BEARER_SHA256=...` here later if you deploy the console.
 
-6. **Build and start.**
+6. **Pull and start.**
 
    ```bash
    docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . pull amt-mcp && docker compose --env-file ./site.vars -f src/deploy/compose.yaml --project-directory . up -d amt-mcp
@@ -559,7 +559,7 @@ Errors raised inside a tool reach the client as `Error executing tool <name>: <m
    ```
 
 3. Repeat the checks in section 9.
-4. To roll back the code, roll back the image: set `image:` for the service in `src/deploy/compose.yaml` to the previous dated registry label (`YYYY-MM-DD-HH_MM_SS`, read with `docker inspect` before the upgrade), then `up -d` that service. Swapping `src.prev` back alone does not, since `latest` still names the new release. The data rollback files are below.
+4. To roll back the code, roll back the image: set `image:` for the service in `src/deploy/compose.yaml` to the previous dated registry label (`YYYY-MM-DD-HH_MM_SS`; before the upgrade, find its dated label: `docker image inspect -f '{{json .RepoDigests}}' $(docker inspect -f '{{.Image}}' amt-mcp)` prints `<registry>/amt-mcp@sha256:<digest>`; the dated tag is the one in `curl -s https://<registry>/v2/amt-mcp/tags/list` whose `Docker-Content-Digest` header (`curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://<registry>/v2/amt-mcp/manifests/<tag>`) equals that digest), then `up -d` that service. Swapping `src.prev` back alone does not, since `latest` still names the new release. The data rollback files are below.
 
 What survives an upgrade: everything outside `src/`. The devices file (`config/devices.json`), the dedicated vault (`vault/`), `amt-mcp.env`, `site.vars`, `data/` and `iso/` are bind-mounted from the host and are not touched by a new image. Compare `site.vars` with the new `deploy/site.vars.example` for lines added in the new version, since Compose rejects a missing one.
 
