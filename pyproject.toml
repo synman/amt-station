@@ -33,5 +33,5 @@ packages = ["vendor.xterm"]
 
 [tool.pytest.ini_options]
 # The suite is mostly headless-browser tests: run it on every core, with work stealing so the slow pieces (mockup and page verifier parts,
-# force matrices) do not pile up on one worker. Needs pytest-xdist; `-p no:xdist` or `-n 0` runs it in one process.
+# force matrices) do not pile up on one worker. Needs pytest-xdist; `-n 0` runs it in one process. `-p no:xdist` fails on these addopts.
 addopts = "-n auto --dist worksteal"

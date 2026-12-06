@@ -868,7 +868,7 @@ python3 -m pytest tests                    # the server only
 python3 -m pytest -n 0 tests/test_mirror.py   # one process, one file
 ```
 
-`pyproject.toml` sets `addopts = "-n auto --dist worksteal"`, so pytest runs on every core with pytest-xdist; `-n 0` (or `-p no:xdist`) runs in one process. `tests/` collected 1591 tests when this guide was written (`python3 -m pytest tests --collect-only -q -n 0`); `console/tests/` collected another 1354. **No test contacts an AMT host.** Every AMT conversation is faked at one seam: `amt_wsman.transport` or `_open_connection` for WS-MAN, `FakeKvm` / `FakeSol` / `FakeIder` for the redirection engines, a dict or a fake vault CLI child process for the vault. `tests/conftest.py` keeps `AMT_STATE_DIR` and `AMT_SHOT_DIR` in temporary directories and removes `AMT_PUBLIC_BASE_URL`, so a test opts in to handoffs explicitly.
+`pyproject.toml` sets `addopts = "-n auto --dist worksteal"`, so pytest runs on every core with pytest-xdist; `-n 0` runs in one process. `-p no:xdist` fails with "unrecognized arguments", because the addopts still carry `-n`. `tests/` collected 1591 tests when this guide was written (`python3 -m pytest tests --collect-only -q -n 0`); `console/tests/` collected another 1354. **No test contacts an AMT host.** Every AMT conversation is faked at one seam: `amt_wsman.transport` or `_open_connection` for WS-MAN, `FakeKvm` / `FakeSol` / `FakeIder` for the redirection engines, a dict or a fake vault CLI child process for the vault. `tests/conftest.py` keeps `AMT_STATE_DIR` and `AMT_SHOT_DIR` in temporary directories and removes `AMT_PUBLIC_BASE_URL`, so a test opts in to handoffs explicitly.
 
 | Suite | What it covers |
 |-------|----------------|
