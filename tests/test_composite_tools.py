@@ -1351,14 +1351,14 @@ def test_registered_as_write_tools_with_titles_guard_and_described_parameters():
     tools = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}
     for name in ("amt_remote_logon", "amt_remote_logoff"):
         t = tools[name]
-        assert t.annotations.readOnlyHint is False and t.annotations.title
-        assert t.annotations.idempotentHint is False
-        props = t.inputSchema["properties"]
+        assert t.annotations.read_only_hint is False and t.annotations.title
+        assert t.annotations.idempotent_hint is False
+        props = t.input_schema["properties"]
         assert set(props) == {"device", "confirmed", "console"}
         assert props["console"].get("default") == "kvm" and props["console"]["enum"] == ["kvm", "serial"]
         assert props["confirmed"].get("default") is False
         assert all(p.get("description") for p in props.values())
         assert props["device"].get("default") == "my-server-1"
     # Both are destructive: logon issues Delete to clear the field, logoff closes the session.
-    assert tools["amt_remote_logoff"].annotations.destructiveHint is True
-    assert tools["amt_remote_logon"].annotations.destructiveHint is True
+    assert tools["amt_remote_logoff"].annotations.destructive_hint is True
+    assert tools["amt_remote_logon"].annotations.destructive_hint is True

@@ -82,7 +82,7 @@ def test_build_server_is_bare_and_mcp_carries_exactly_the_read_composite_and_wri
 
 
 def test_server_is_stateless_and_instructions_fit():
-    assert amt_server.mcp.settings.stateless_http is True
+    # Statelessness is proven over real HTTP in test_protocol_paths (no mcp-session-id issued).
     assert len(amt_server.mcp.instructions) <= 2048
 
 

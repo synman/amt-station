@@ -208,3 +208,12 @@ def test_fetch_overwrite_of_an_idle_image_starts_and_a_mounted_one_is_refused(ro
     with pytest.raises(ValueError, match="ider_fetch_image_busy:a.iso:mounted_on:my-server-1"):
         amt_write.ider_fetch("http://127.0.0.1:9/a.iso", overwrite=True)
     amt_write.ider_list()                 # the library still answers
+
+
+def test_a_body_over_4_mib_still_lands_through_the_one_time_upload_url(root, client):
+    """The SDK caps a /mcp body at 4 MiB. The upload route is a custom route, so a 5 MiB file must land."""
+    big = bytes(5 << 20)
+    out = asyncio.run(amt_write.amt_images(action="upload", name="big.iso", size_bytes=len(big),
+                                           sha256=hashlib.sha256(big).hexdigest(), confirmed=True))
+    r = client.put(_path(out["url"]), content=big)
+    assert r.status_code == 201 and (root / "big.iso").read_bytes() == big

@@ -6,7 +6,7 @@ Every value in this guide is an example: device key `my-server-1`, AMT addresses
 
 ## 1. What you are installing
 
-amt-mcp is a Python MCP server (FastMCP) that manages Intel AMT hosts directly over TLS: WS-MAN on port 16993 and KVM, Serial-over-LAN and IDE-R redirection on port 16995. It registers 23 tools: 9 read-only (status, screenshot, inventory, logs, settings, WS-MAN get, devices, identities, captures) and 14 that change something and need `confirmed=true`. There is no MeshCommander, web relay or browser in the path.
+amt-mcp is a Python MCP server (MCP SDK 2.x) that manages Intel AMT hosts directly over TLS: WS-MAN on port 16993 and KVM, Serial-over-LAN and IDE-R redirection on port 16995. It registers 23 tools: 9 read-only (status, screenshot, inventory, logs, settings, WS-MAN get, devices, identities, captures) and 14 that change something and need `confirmed=true`. There is no MeshCommander, web relay or browser in the path.
 
 There are two ways to run it.
 
@@ -27,7 +27,7 @@ Things the server never does: it takes no secret as a tool argument, returns non
 | Need | Detail | Where it comes from |
 |---|---|---|
 | Python | 3.10 or newer. The image uses 3.12.7; this guide was checked on 3.12 only | `pyproject.toml` (`requires-python`), `Dockerfile` |
-| `mcp` SDK | `mcp>=1.26,<2`. The image pins `mcp==1.26.0`. The floor is 1.26 because the bearer gate overrides `FastMCP.call_tool`, `read_resource` and `get_prompt`. `starlette`, `uvicorn` and `pydantic` arrive with it | `pyproject.toml`, `Dockerfile` |
+| `mcp` SDK | `mcp>=2.4,<3`. The image pins `mcp==2.4.0`. The floor is 2.4 because the bearer gate overrides `MCPServer.call_tool`, `read_resource` and `get_prompt`. `starlette`, `uvicorn` and `pydantic` arrive with it | `pyproject.toml`, `Dockerfile` |
 | Pillow | `pillow>=10` (the image pins 12.1.1). JPEG encoding for the display mirror, and the OCR path | `pyproject.toml`, `Dockerfile` |
 | OCR backend | Needed by `amt_remote_logon` and `amt_remote_logoff`, which type a password only into a screen they positively identify by reading it. macOS: `pip install ocrmac` (Apple Vision). Linux and the image: the `tesseract` binary plus Pillow (`apt-get install tesseract-ocr`). `ocrmac` is tried first, then `tesseract`. With neither, both tools abort with `ocr_unavailable` and type nothing. No other tool needs OCR | `amt_tools.py` (`OCR_BACKENDS`), `Dockerfile` |
 | ffmpeg | Encodes mirror recordings to H.264 `.mp4` when a recording stops. Without it the raw `.mjpeg` and `.times` files are kept. The image installs it | `amt_mirror.py`, `Dockerfile` |
@@ -137,7 +137,7 @@ The hash is of the token with surrounding whitespace removed, which is how the s
    ```bash
    cd amt-mcp
    python3 -m venv .venv && . .venv/bin/activate
-   pip install "mcp>=1.26,<2" "pillow>=10"
+   pip install "mcp>=2.4,<3" "pillow>=10"
    ```
 
    Add an OCR backend if you will use the logon tools (`pip install ocrmac` on macOS, or install the `tesseract` binary) and ffmpeg if you want `.mp4` recordings. Install vault-cli's own requirements into the same environment so `secrets.py` runs.

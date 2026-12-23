@@ -6,8 +6,8 @@ The full text of every guardrail `AGENTS.md` carries as a one-line constraint: t
 
 - **Bearer gate is mandatory.** Every tool call is gated (fully gated mount) in the dispatch
   wrapper (`amt_gate.py`). Refusals are MCP tool errors,
-  never HTTP 401/403. Never pass `auth=`/`token_verifier=` to `FastMCP`. Never add a tool
-  outside `GatedFastMCP`. Fail closed: unset hash, unknown transport, absent token all refuse.
+  never HTTP 401/403. Never pass `auth=`/`token_verifier=` to `MCPServer`. Never add a tool
+  outside `GatedMCPServer`. Fail closed: unset hash, unknown transport, absent token all refuse.
 - **Only the token's SHA-256 is ever configured** (`AMT_BEARER_SHA256`). The raw token is
   never stored, logged, put in env/argv/compose/image, or accepted in plaintext.
 - **A second bearer for the management console** (`AMT_CONSOLE_BEARER_SHA256`, same form). Either

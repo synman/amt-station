@@ -3,7 +3,7 @@
 Intel AMT remote management for AI agents and people: an MCP server that talks directly to each
 host's AMT over TLS, and a web console that drives the same tools. amt-station is the two together.
 
-- **amt-mcp** is a Python [MCP](https://modelcontextprotocol.io) server (FastMCP, streamable HTTP,
+- **amt-mcp** is a Python [MCP](https://modelcontextprotocol.io) server (MCP SDK 2.x `MCPServer`, streamable HTTP,
   bearer-gated). It reaches a host's AMT ports itself (WS-MAN on 16993, KVM and redirection on
   16995): no MeshCommander, no relay, no browser. Its goal is MeshCommander feature parity
   (`amt_parity.py` tracks it).
@@ -46,7 +46,7 @@ package this table does not name.
 | Dependency | Why |
 |---|---|
 | Python 3.11 or newer | The runtime. |
-| `mcp` (1.26 or newer, below 2) | The MCP server framework. Its HTTP stack brings `pydantic`, `starlette` and `uvicorn`, which the server also imports. |
+| `mcp` (2.4 or newer, below 3) | The MCP server framework. Its HTTP stack brings `pydantic`, `starlette` and `uvicorn`, which the server also imports. |
 | `pillow` | Encodes the mirror's JPEG frames and prepares screen images for text recognition. |
 | `cryptography` | The console's passkey sign-in, and any vault CLI that needs it. |
 | `ocrmac` (optional, macOS) | Apple Vision text recognition for development nodes. The container uses the `tesseract` binary instead. |
@@ -86,7 +86,7 @@ review notes in `docs/`.
 Local, for development (no AMT host needed to list tools):
 
 ```bash
-pip install 'mcp>=1.26,<2' pillow
+pip install 'mcp>=2.4,<3' pillow
 python3 amt_server.py --transport stdio        # stdio: no bearer check, for a local MCP client
 ```
 
@@ -104,7 +104,7 @@ one dated label and pushes them to `SHIPYARD_REGISTRY`, and Watchtower rolls bot
 
 | Path | What |
 |------|------|
-| `amt_server.py` | Entry point: the gated FastMCP server and tool registration |
+| `amt_server.py` | Entry point: the gated MCPServer and tool registration |
 | `amt_*.py` | The server's modules: gate, registry, vault, WS-MAN, KVM, redirection, tools, viewers, handoffs ([module map](docs/mcp-guide.md)) |
 | `console/` | amt-console: `server.py` backend, `pages/` and `static/` client, `tests/` |
 | `deploy/` | `compose.yaml`, `site.vars.example`, `amt_admin.py` (servers, vault sync, console enrollment) |

@@ -44,10 +44,10 @@ def problems(t, is_read: bool) -> list[str]:
         out.append(f"{name}: description {len(desc)} chars > {MAX_DESCRIPTION}")
     if ann is None or not getattr(ann, "title", None):
         out.append(f"{name}: no title")
-    hint = getattr(ann, "readOnlyHint", None)
+    hint = getattr(ann, "read_only_hint", None)
     if hint is None:
         out.append(f"{name}: no readOnlyHint")
-    props = (getattr(t, "inputSchema", None) or {}).get("properties", {})
+    props = (getattr(t, "input_schema", None) or {}).get("properties", {})
     for pname, prop in props.items():
         if not prop.get("description"):
             out.append(f"{name}.{pname}: parameter has no schema description")
@@ -82,7 +82,7 @@ def test_every_tool_conforms():
     seen_props = 0
     for t in _tools():
         found += problems(t, t.name in READ_TOOLS)
-        seen_props += len(t.inputSchema.get("properties", {}))
+        seen_props += len(t.input_schema.get("properties", {}))
     assert not found, "\n".join(found)
     assert seen_props > 0, "no parameter was examined: the schema walk is vacuous"
 
@@ -96,8 +96,8 @@ def test_console_input_expect_parameter_is_conformant_optional_and_adds_no_tool(
     assert len(tools) == EXPECTED_TOOLS
     t = tools["amt_console_input"]
     assert problems(t, is_read=False) == []
-    prop = t.inputSchema["properties"]["expect"]
-    assert prop["description"].strip() and "expect" not in t.inputSchema.get("required", [])
+    prop = t.input_schema["properties"]["expect"]
+    assert prop["description"].strip() and "expect" not in t.input_schema.get("required", [])
     labels = set(prop["anyOf"][0]["items"]["enum"])
     assert labels == set(amt_tools.SCREEN_LABELS) - {"unknown"}
     assert len(t.description) <= MAX_DESCRIPTION
@@ -162,10 +162,10 @@ def test_evaluation_checker_can_fail(tmp_path):
 # --- the checker itself must be able to fail ---------------------------------------------------
 
 def _fake(name="amt_x", title="X", hint=False, description="Does x.", props=None):
-    ann = SimpleNamespace(title=title, readOnlyHint=hint)
+    ann = SimpleNamespace(title=title, read_only_hint=hint)
     guard = {"confirmed": {"type": "boolean", "default": False, "description": "g"}}
     return SimpleNamespace(name=name, annotations=ann, description=description,
-                           inputSchema={"properties": guard if props is None else props})
+                           input_schema={"properties": guard if props is None else props})
 
 
 def test_checker_accepts_a_conformant_write_tool():

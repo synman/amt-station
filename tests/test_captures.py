@@ -213,10 +213,10 @@ def test_fetch_needs_a_name(populated):
 
 def test_the_tool_is_read_only_titled_and_bounds_its_page_size():
     tool = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}["amt_captures"]
-    assert tool.annotations.title == "AMT Captures" and tool.annotations.readOnlyHint is True
-    assert "confirmed" not in tool.inputSchema["properties"]
-    limit = tool.inputSchema["properties"]["limit"]
+    assert tool.annotations.title == "AMT Captures" and tool.annotations.read_only_hint is True
+    assert "confirmed" not in tool.input_schema["properties"]
+    limit = tool.input_schema["properties"]["limit"]
     assert (limit["minimum"], limit["maximum"]) == (1, amt_captures.MAX_LIMIT)
-    assert tool.inputSchema["properties"]["offset"]["minimum"] == 0
+    assert tool.input_schema["properties"]["offset"]["minimum"] == 0
     out = asyncio.run(amt_captures.amt_captures(action="list"))
     assert out["offset"] == 0 and "searched" in out

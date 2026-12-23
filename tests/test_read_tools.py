@@ -429,7 +429,7 @@ def test_every_settings_area_is_wired_and_matches_the_tool_schema():
     assert set(amt_tools.SETTINGS_AREA_NAMES) == {
         "network", "internet", "security", "agent_presence", "system_defense", "users",
         "subscriptions", "wake_alarms", "kvm", "features"}
-    schema = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}["amt_settings"].inputSchema
+    schema = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}["amt_settings"].input_schema
     assert set(schema["properties"]["area"]["enum"]) == set(amt_tools.SETTINGS_AREA_NAMES)
 
 
@@ -674,16 +674,16 @@ def test_screenshot_never_reuses_an_existing_path(kvm, tmp_path, monkeypatch):
 def test_screenshot_annotations_and_description_state_the_side_effects():
     tools = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}
     shot = tools["amt_screenshot"]
-    assert shot.annotations.readOnlyHint is True
-    assert shot.annotations.idempotentHint is False and shot.annotations.openWorldHint is True
+    assert shot.annotations.read_only_hint is True
+    assert shot.annotations.idempotent_hint is False and shot.annotations.open_world_hint is True
     lead = shot.description.split(".")[0].lower()
     assert "single" in lead and "redirection" in lead
     assert "consent" in shot.description and "one-time download url" in shot.description
     read_names = {r["name"] for r in amt_parity.TOOLS if r["kind"] == "read"}
     assert read_names <= set(tools)
     for name in read_names - {"amt_screenshot", "amt_captures"}:   # captures: fetch mints a url each call
-        assert tools[name].annotations.idempotentHint is True, name
-    assert tools["amt_captures"].annotations.idempotentHint is False
+        assert tools[name].annotations.idempotent_hint is True, name
+    assert tools["amt_captures"].annotations.idempotent_hint is False
 
 
 def test_concurrent_screenshots_serialize_on_the_single_redirection_session(kvm):

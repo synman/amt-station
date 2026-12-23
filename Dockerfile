@@ -1,9 +1,9 @@
 # amt-mcp: gated streamable-HTTP MCP server. The Shipyard release builds it from a git archive of a commit (context: repo root).
 # The base image is pinned by tag (a digest pin needs a registry lookup, owed at deploy time).
-# mcp is pinned to the version this skeleton was developed against; re-verify it against the deploy target's venv before shipping.
+# mcp is pinned to SDK 2.4.0 (the version this server is tested on); re-verify it against the deploy target's venv before shipping.
 FROM python:3.12.7-slim-bookworm
 
-ARG MCP_VERSION=1.26.0
+ARG MCP_VERSION=2.4.0
 ARG PILLOW_VERSION=12.1.1
 # cryptography is for the mounted vault CLI (secrets.py), which amt_vault runs as a child.
 ARG CRYPTOGRAPHY_VERSION=46.0.3

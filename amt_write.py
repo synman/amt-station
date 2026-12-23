@@ -11,7 +11,7 @@ argument, a result, a log line or an exception text: the AMT password is resolve
 
 The sync functions (``power``, ``set_next_boot``, ...) are what tests drive; the ``amt_*``
 coroutines are the registered surface and push the blocking work onto a thread under the same
-per-device lock the screenshot/logon tools use. Errors raise (FastMCP turns them into
+per-device lock the screenshot/logon tools use. Errors raise (the gate's wrapper turns them into
 ``isError``); no tool returns a success that carries an error field.
 
 Every WS-MAN class/method here that is not marked "MeshCentral" or "proven" is the documented

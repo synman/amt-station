@@ -692,7 +692,7 @@ def live_input_schema():
 
     def read():
         import amt_server
-        return {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}["amt_console_input"].inputSchema
+        return {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}["amt_console_input"].input_schema
     with ThreadPoolExecutor(1) as pool:
         return pool.submit(read).result()
 

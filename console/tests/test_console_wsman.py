@@ -98,7 +98,7 @@ def live_tools():
     return {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}
 
 
-GET_SCHEMA = live_tools()["amt_wsman_get"].inputSchema      # read at import: a running browser loop forbids asyncio.run later
+GET_SCHEMA = live_tools()["amt_wsman_get"].input_schema      # read at import: a running browser loop forbids asyncio.run later
 
 
 def test_the_advanced_tab_is_built_with_its_own_script_and_no_inline_style(me):
@@ -112,7 +112,7 @@ def test_the_advanced_tab_is_built_with_its_own_script_and_no_inline_style(me):
 
 def test_the_page_sends_only_what_the_live_tool_schemas_take():
     live = live_tools()
-    get, inv = live["amt_wsman_get"].inputSchema["properties"], live["amt_wsman_invoke"].inputSchema["properties"]
+    get, inv = live["amt_wsman_get"].input_schema["properties"], live["amt_wsman_invoke"].input_schema["properties"]
     assert {"device", "class_name", "operation", "selectors", "max_items"} == set(get) and get["operation"]["enum"] == ["get", "enumerate"]
     assert {"device", "operation", "class_name", "method", "fields", "selectors", "confirmed"} == set(inv) and inv["operation"]["enum"] == ["put", "create", "delete", "invoke"]
     assert mcp_client.TOOLS["amt_wsman_get"] == (True, True) and mcp_client.TOOLS["amt_wsman_invoke"] == (True, False)       # a device is named; a write carries confirmed

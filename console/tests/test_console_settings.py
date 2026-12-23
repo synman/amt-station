@@ -165,13 +165,13 @@ def test_the_areas_the_page_offers_are_the_tools_own_ten_and_the_dashed_four_are
         elif isinstance(node, list):
             for v in node:
                 walk(v)
-    walk(live["amt_settings"].inputSchema)
+    walk(live["amt_settings"].input_schema)
     assert enums
     page = (CONSOLE / "pages" / "content-server-settings.html").read_text()
     chips = re.findall(r'<button type="button" class="chip( dashed| selected)?" aria-pressed="\w+" data-area="(\w+)"', page)
     assert sorted(a for _, a in chips) == sorted(enums[0]) and len(chips) == 10
     assert sorted(a for k, a in chips if k.strip() == "dashed") == sorted(amt_write.UNSUPPORTED_AREAS)
-    configure_enum = live["amt_configure"].inputSchema["properties"]["area"]["enum"]
+    configure_enum = live["amt_configure"].input_schema["properties"]["area"]["enum"]
     assert sorted(a for k, a in chips if k.strip() != "dashed") == sorted(set(configure_enum) | {"users"}) and "users" in configure_enum
 
 
@@ -215,8 +215,8 @@ def test_the_redirection_table_and_the_risky_changes_are_the_tools_own():
 def test_the_page_sends_only_what_the_live_tool_schemas_take():
     live = live_tools()
     assert mcp_client.TOOLS["amt_settings"] == (True, True) and mcp_client.TOOLS["amt_configure"] == (True, False)    # a device is named; a write carries confirmed
-    assert set(live["amt_settings"].inputSchema["properties"]) == {"area", "device"} and "confirmed" not in live["amt_settings"].inputSchema["properties"]
-    assert {"area", "changes", "device", "confirmed"} == set(live["amt_configure"].inputSchema["properties"])
+    assert set(live["amt_settings"].input_schema["properties"]) == {"area", "device"} and "confirmed" not in live["amt_settings"].input_schema["properties"]
+    assert {"area", "changes", "device", "confirmed"} == set(live["amt_configure"].input_schema["properties"])
     assert mcp_client.TOOLS["amt_identities"] == (False, True)
 
 

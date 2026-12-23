@@ -28,8 +28,8 @@ def test_pyproject_version_equals_the_server_constant():
 
 
 def test_the_lowlevel_server_carries_the_constant():
-    assert server.mcp._mcp_server.version == server.__version__
-    options = server.mcp._mcp_server.create_initialization_options()
+    assert server.mcp.version == server.__version__
+    options = server.mcp._lowlevel_server.create_initialization_options()
     assert options.server_version == server.__version__
 
 
@@ -43,3 +43,28 @@ def test_initialize_over_http_reports_the_constant_not_the_sdk_version(monkeypat
     data = next(line[6:] for line in response.text.splitlines() if line.startswith("data: "))
     info = json.loads(data)["result"]["serverInfo"]
     assert info == {"name": "amt-mcp", "version": server.__version__}
+
+
+def _in_range(version: str, spec: str) -> bool:
+    """True when a dotted version satisfies a comma-joined >=, <=, > or < specifier list."""
+    def key(text):
+        return tuple(int(part) for part in text.split("."))
+
+    for clause in spec.split(","):
+        op = next(o for o in (">=", "<=", "<", ">") if clause.startswith(o))
+        bound = key(clause[len(op):])
+        held = {">=": key(version) >= bound, "<=": key(version) <= bound,
+                "<": key(version) < bound, ">": key(version) > bound}[op]
+        if not held:
+            return False
+    return True
+
+
+def test_dockerfile_mcp_pin_is_inside_the_pyproject_range_and_excludes_1x():
+    requirement = next(dep for dep in tomllib.loads((REPO / "pyproject.toml").read_text())
+                       ["project"]["dependencies"] if dep.startswith("mcp"))
+    span = requirement.removeprefix("mcp")
+    pin = re.search(r"ARG MCP_VERSION=([0-9.]+)", (REPO / "Dockerfile").read_text()).group(1)
+    assert _in_range(pin, span), (pin, requirement)
+    assert not _in_range("1.26.0", span)
+    assert not _in_range("1.99.0", span)

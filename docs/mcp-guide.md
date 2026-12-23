@@ -30,7 +30,7 @@ Example values used throughout: device `my-server-1`, addresses `198.51.100.x`, 
 
 ## 1. Overview and design principles
 
-amt-mcp is a Python MCP server (FastMCP, streamable HTTP, stateless) that manages Intel AMT hosts. It opens its own TLS connections to each host: WS-MAN on port 16993 and the redirection channel (KVM, Serial-over-LAN, IDE-R) on port 16995. There is no MeshCommander, no relay and no browser in the path. Its goal is MeshCommander feature parity, tracked by `amt_parity.py` (section 10).
+amt-mcp is a Python MCP server (MCPServer, streamable HTTP, stateless) that manages Intel AMT hosts. It opens its own TLS connections to each host: WS-MAN on port 16993 and the redirection channel (KVM, Serial-over-LAN, IDE-R) on port 16995. There is no MeshCommander, no relay and no browser in the path. Its goal is MeshCommander feature parity, tracked by `amt_parity.py` (section 10).
 
 The server is one process. Tool calls arrive on `/mcp` (port 8765 by default). Live viewer pages (the display mirror and the serial terminal) are served by a second, small HTTP server inside the same process (port 8766 by default). Both are described below.
 
@@ -46,7 +46,7 @@ The server is one process. Tool calls arrive on `/mcp` (port 8765 by default). L
 | **`confirmed` is a strict boolean** | Every write takes `confirmed: StrictBool = False`. Only the JSON boolean `true` proceeds; `"true"` and `1` are rejected by schema validation, and `false` refuses with a message that names the consequence and sends nothing. |
 | **Positive match or abort** | The tools that type into a console (`amt_remote_logon`, `amt_remote_logoff`, and `amt_console_input` when `expect` is given) type only into a screen they positively identify. An unreadable, unrecognized or unexpected screen aborts. |
 | **Writes are separate from reads** | The WS-MAN client in `amt_wsman.py` has no Put, Create, Delete or general Invoke, only Get, Enumerate and an allowlist of record-reading methods (`READ_METHODS`). Those write operations live in `amt_wsman_write.py`, which only `amt_write.py` imports (pinned by `tests/test_wsman_write.py::test_no_read_module_imports_a_write_module`). |
-| **Errors are tool errors** | A failure raises, and FastMCP returns it as `isError: true` with the text `Error executing tool <name>: <message>`. A tool does not return a success that carries an error. The disclosed exceptions are a composite tool's abort result (`{"aborted": true, ...}`, a refusal to act), `amt_images action=list` (reports an unusable image root in an `error` field) and `amt_sol` on a shared terminal (reports `error` when the terminal ended during the read). |
+| **Errors are tool errors** | A failure raises, and MCPServer returns it as `isError: true` with the text `Error executing tool <name>: <message>`. A tool does not return a success that carries an error. The disclosed exceptions are a composite tool's abort result (`{"aborted": true, ...}`, a refusal to act), `amt_images action=list` (reports an unusable image root in an `error` field) and `amt_sol` on a shared terminal (reports `error` when the terminal ended during the read). |
 
 ---
 
@@ -56,8 +56,8 @@ The server is one process. Tool calls arrive on `/mcp` (port 8765 by default). L
 
 | Module | Responsibility |
 |--------|----------------|
-| `amt_server.py` | Entry point. Builds the `GatedFastMCP` server (`build_server`), registers every tool and the custom routes (`register_tools`), builds the HTTP app with DNS-rebinding protection (`build_http_app`), and parses `--transport` (`main`). Holds `INSTRUCTIONS`, the text clients see on connect (kept under 2048 characters by a test). |
-| `amt_gate.py` | The bearer gate. `BearerContextMiddleware` (pure ASGI) records whether the presented bearer verified and which principal it belongs to. `GatedFastMCP` overrides `call_tool`, `read_resource` and `get_prompt` to refuse an ungated call. Also the per-call log. |
+| `amt_server.py` | Entry point. Builds the `GatedMCPServer` server (`build_server`), registers every tool and the custom routes (`register_tools`), builds the HTTP app with DNS-rebinding protection (`build_http_app`), and parses `--transport` (`main`). Holds `INSTRUCTIONS`, the text clients see on connect (kept under 2048 characters by a test). |
+| `amt_gate.py` | The bearer gate. `BearerContextMiddleware` (pure ASGI) records whether the presented bearer verified and which principal it belongs to. `GatedMCPServer` overrides `call_tool`, `read_resource` and `get_prompt` to refuse an ungated call. Also the per-call log. |
 | `amt_registry.py` | The device registry: `Device` dataclass, the built-in `DEVICES` example, the `AMT_DEVICES_FILE` loader with live re-read, `get_device`, `all_devices`. No secrets. |
 | `amt_vault.py` | Vault access through the vault CLI as a child process (`AMT_SECRETS_CLI`). Reads, lists, writes (stdin only) and deletes entries. Fails closed with key-only `VaultError`s. |
 | `amt_wsman.py` | The read-only WS-MAN client: pinned HTTPS connection, manual Digest, Get, Enumerate/Pull, allowlisted record readers, response parsing, credential redaction (`is_secret_name`, `redact_text`). `transport()` is the one function that touches the network. |
@@ -93,7 +93,7 @@ BearerContextMiddleware     hashes the bearer, stores principal shared|console|n
    v
 Starlette route /mcp  ->  SDK transport security (Host, Origin, Content-Type)
    v                       stateless streamable-HTTP session manager
-GatedFastMCP.call_tool      refuses unless stdio or a verified bearer;
+GatedMCPServer.call_tool      refuses unless stdio or a verified bearer;
    |                        writes the call-log line; records the tool name
    v
 tool coroutine (amt_*)      schema validation (StrictBool, enums, bounds);
@@ -137,9 +137,9 @@ The server is created with `stateless_http=True`: there is no MCP session id, ea
 ### What the gate guarantees
 
 - **Fully gated.** Every tool call needs the bearer, reads included, because a read can return a host's live screen. The gate also covers `read_resource` and `get_prompt` (none is registered today).
-- **It lives in dispatch, not in HTTP.** `GatedFastMCP.call_tool` checks the contextvar set by the middleware. The HTTP layer rejects nothing on authentication: a refusal is an MCP tool error (`isError: true`, HTTP 200), never a 401 or 403. The text is `this call requires the admin bearer token header (Authorization: Bearer <token>); the call was refused and nothing ran`.
+- **It lives in dispatch, not in HTTP.** `GatedMCPServer.call_tool` checks the contextvar set by the middleware. The HTTP layer rejects nothing on authentication: a refusal is an MCP tool error (`isError: true`, HTTP 200), never a 401 or 403. The text is `this call requires the admin bearer token header (Authorization: Bearer <token>); the call was refused and nothing ran`.
 - **Other HTTP rejections do exist, from the SDK's transport security** (not the bearer gate): an unlisted `Host` gets 421, an unlisted `Origin` (when sent) gets 403, and a POST without a JSON `Content-Type` gets 400.
-- **Never pass `auth=` or `token_verifier=` to FastMCP** and never register a tool outside `GatedFastMCP`; either would bypass or duplicate the gate.
+- **Never pass `auth=` or `token_verifier=` to MCPServer** and never register a tool outside `GatedMCPServer`; either would bypass or duplicate the gate.
 
 ### Tokens and principals
 
@@ -165,7 +165,7 @@ One record per call that passed the gate, written to stderr by the `amt_mcp.call
 <asctime> amt_mcp.calls tool=<name> principal=<shared|console|stdio>
 ```
 
-`stdio` appears when the transport is stdio. The record carries no token, no hash and no arguments. The tool name is client-supplied and is logged before FastMCP validates it, so only a name matching `[A-Za-z0-9_.\-]{1,64}` is written; anything else is logged as `<invalid-name>` (a newline cannot forge a second record). `configure_call_log()` is idempotent and is called from `main()`. A refused call is not logged.
+`stdio` appears when the transport is stdio. The record carries no token, no hash and no arguments. The tool name is client-supplied and is logged before MCPServer validates it, so only a name matching `[A-Za-z0-9_.\-]{1,64}` is written; anything else is logged as `<invalid-name>` (a newline cannot forge a second record). `configure_call_log()` is idempotent and is called from `main()`. A refused call is not logged.
 
 ### Allowed hosts and DNS-rebinding protection
 
@@ -175,7 +175,7 @@ The protection covers `/mcp` only. The download, upload and intake routes are pl
 
 ### Process and bind
 
-`AMT_BIND_HOST` (default `127.0.0.1`) and `AMT_PORT` (default `8765`) are read in `main()` and set on `mcp.settings` after construction, because `FastMCP.__init__` sets host and port explicitly and would shadow `FASTMCP_*` variables. The container image sets `AMT_BIND_HOST=0.0.0.0`; the compose file publishes the ports on the host loopback only and expects a TLS reverse proxy in front.
+`AMT_BIND_HOST` (default `127.0.0.1`) and `AMT_PORT` (default `8765`) are read in `main()` and passed straight to uvicorn; MCPServer has no host or port settings to shadow. The container image sets `AMT_BIND_HOST=0.0.0.0`; the compose file publishes the ports on the host loopback only and expects a TLS reverse proxy in front.
 
 ---
 
@@ -298,7 +298,7 @@ The WS-MAN user is always `admin` (`amt_wsman.USER`). The host logon's `user` is
 The surface is **23 tools**: 9 read, 14 write (including the two composite tools and the two viewer tools). To regenerate the tables below from the live server:
 
 ```bash
-cd amt-mcp && python3 -c "import asyncio, amt_server; [print(t.name, t.annotations.title, t.annotations.readOnlyHint, t.annotations.destructiveHint, sorted(t.inputSchema.get('properties', {}))) for t in asyncio.run(amt_server.mcp.list_tools())]"
+cd amt-mcp && python3 -c "import asyncio, amt_server; [print(t.name, t.annotations.title, t.annotations.read_only_hint, t.annotations.destructive_hint, sorted(t.input_schema.get('properties', {}))) for t in asyncio.run(amt_server.mcp.list_tools())]"
 ```
 
 ### Annotations and guards at a glance
@@ -922,7 +922,7 @@ There is **no class allowlist** for reading. `amt_wsman_get` accepts any name ma
 
 ### Rules that keep the invariants
 
-Never add `auth=` or `token_verifier=`; never add a tool outside `GatedFastMCP`; never reintroduce urllib's `HTTPDigestAuthHandler`; never add a principal check inside a tool body; never put Put, Create, Delete or Invoke in `amt_wsman.py`; never register a device without its pin; change `amt_kvm.py` only with a test against a real host. See [../AGENTS.md](../AGENTS.md) for the full list.
+Never add `auth=` or `token_verifier=`; never add a tool outside `GatedMCPServer`; never reintroduce urllib's `HTTPDigestAuthHandler`; never add a principal check inside a tool body; never put Put, Create, Delete or Invoke in `amt_wsman.py`; never register a device without its pin; change `amt_kvm.py` only with a test against a real host. See [../AGENTS.md](../AGENTS.md) for the full list.
 
 ---
 
@@ -949,7 +949,7 @@ Update this guide in the same change as the code. The source anchors:
 | Section | Anchor in the source | Update when |
 |---------|----------------------|-------------|
 | 2 Module map | `ls amt_*.py`, `Dockerfile` COPY list | A module is added, renamed or split |
-| 3 Gate | `amt_gate.py` (`identify_bearer`, `GatedFastMCP`, `call_log`); `amt_server._allowed_hosts`, `main` | The gate, the log line, the transport rules or the bind defaults change |
+| 3 Gate | `amt_gate.py` (`identify_bearer`, `GatedMCPServer`, `call_log`); `amt_server._allowed_hosts`, `main` | The gate, the log line, the transport rules or the bind defaults change |
 | 4 Registry and pin | `amt_registry.Device`, `_refresh`; `_PinnedHTTPSConnection`, `require_pin`; `amt_redir.pinned`; `amt_fleet.plan_*` | A device field, the file format or a pin check point changes |
 | 5 Credentials | `amt_vault.py`; `amt_wsman.is_secret_name`; `amt_wsman_write.refuse_secret_names`; `amt_identity.py`, `amt_upload.receive_intake` | A redaction rule, an entry name pattern or the intake rules change |
 | 6 Tools | the schema dump command in section 6; `amt_server.register_tools`; each tool's docstring and `*_TOOL_SPECS` | **Any** tool, parameter, default, bound, annotation or refusal changes. Re-run the dump and diff it against the tables. |

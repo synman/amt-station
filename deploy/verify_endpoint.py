@@ -2,7 +2,7 @@
 """Tokenless liveness check for a deployed amt-mcp mount. Exit 0 only if every check passes.
 
 Four checks, none needs the bearer and none writes:
-  1. A bare GET with no Accept header answers 406. That is the live streamable-HTTP signal.
+  1. A bare GET with no Accept header answers 405 (SDK 2.x). That is the live streamable-HTTP signal.
      404 means the route is absent, 421 a Host-guard mismatch, anything else a broken mount.
   2. initialize reports this repo's own name and ``__version__`` (read from the source file).
   3. tools/list returns EXPECTED_TOOLS tools. A live proxy over a dead backend fails here.
@@ -66,7 +66,7 @@ def rpc(url: str, method: str, params: dict, rid: int) -> dict:
 def checks(url: str) -> list[tuple[str, bool, str]]:
     results: list[tuple[str, bool, str]] = []
     status, _ = request(url)
-    results.append(("bare GET", status == 406, f"HTTP {status}, want 406"))
+    results.append(("bare GET", status == 405, f"HTTP {status}, want 405"))
     info = rpc(url, "initialize", {"protocolVersion": "2025-03-26", "capabilities": {},
                                    "clientInfo": {"name": "verify", "version": "0"}}, 1)["serverInfo"]
     want = {"name": APP_NAME, "version": source_version()}

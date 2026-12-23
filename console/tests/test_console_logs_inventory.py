@@ -163,7 +163,7 @@ def test_the_logs_and_inventory_tabs_are_built_each_with_its_own_script(me):
 
 def test_the_pages_send_only_what_the_live_tool_schemas_take():
     live = live_tools()
-    logs, inv = live["amt_logs"].inputSchema["properties"], live["amt_inventory"].inputSchema["properties"]
+    logs, inv = live["amt_logs"].input_schema["properties"], live["amt_inventory"].input_schema["properties"]
     assert {"device", "kind", "since", "until", "offset", "limit"} <= set(logs) and logs["kind"]["enum"] == ["event", "audit"]
     assert 1 <= 50 <= logs["limit"]["maximum"] and logs["limit"]["minimum"] == 1
     js = (CONSOLE / "static" / "logs.js").read_text()
@@ -188,7 +188,7 @@ def test_the_inventory_page_keeps_the_tools_own_section_table():
         elif isinstance(node, list):
             for v in node:
                 walk(v)
-    walk(live_tools()["amt_inventory"].inputSchema)
+    walk(live_tools()["amt_inventory"].input_schema)
     assert enums and all(e == list(table) for e in enums)
     page = (CONSOLE / "pages" / "content-server-inventory.html").read_text()
     assert "data-section" not in page and "inv-chips" not in page             # designer ruling 2026-10-21: no section picker; every read names all seven

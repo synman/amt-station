@@ -69,7 +69,7 @@ def test_a_wrong_expected_count_fails_that_check_alone(verify, monkeypatch):
 def test_an_ungated_server_fails_the_refusal_check(verify, monkeypatch):
     def request(url, body=None):
         if body is None:
-            return 406, ""
+            return 405, ""
         method = body["method"]
         result = {"initialize": {"serverInfo": {"name": verify.APP_NAME, "version": verify.source_version()}},
                   "tools/list": {"tools": [{}] * verify.EXPECTED_TOOLS},

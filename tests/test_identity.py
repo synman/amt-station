@@ -114,15 +114,15 @@ def test_neither_tool_has_a_parameter_that_could_carry_a_secret():
     tools = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}
     expected = {"amt_identities": {"device"}, "amt_identity_manage": {"action", "name", "confirmed"}}
     for name, props in expected.items():
-        schema = tools[name].inputSchema["properties"]
+        schema = tools[name].input_schema["properties"]
         assert set(schema) == props, name
         assert not [p for p in schema if any(w in p.lower() for w in
                                              ("value", "secret", "pass", "token", "credential", "key", "data"))]
         for p in schema.values():          # only an enum, a name, a flag: nothing free-form beyond a name
             assert p.get("maxLength") is None or p["maxLength"] <= 64
     ann = tools["amt_identity_manage"].annotations
-    assert ann.readOnlyHint is False and ann.destructiveHint is True
-    assert tools["amt_identities"].annotations.readOnlyHint is True
+    assert ann.read_only_hint is False and ann.destructive_hint is True
+    assert tools["amt_identities"].annotations.read_only_hint is True
     assert tools["amt_identities"].annotations.title == "AMT Identities"
 
 

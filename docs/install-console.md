@@ -60,7 +60,7 @@ The settings behind the arrows:
   does.
 - amt-mcp keeps DNS-rebinding protection on: it accepts `Host` values for loopback and for the names
   in `AMT_ALLOWED_HOSTS` only (`amt_server.py`, `_allowed_hosts`). A call by compose service name
-  would carry a `Host` that is not on that list. (The MCP SDK this repo pins, 1.26.0, answers an
+  would carry a `Host` that is not on that list. (The MCP SDK this repo pins, 2.4.0, answers an
   unlisted host with HTTP 421 `Invalid Host header`.) Calling the public name keeps the list as it is.
 - amt-mcp builds every one-time url (download handoff, image upload, identity intake) from
   `AMT_PUBLIC_BASE_URL`, and the console follows such a url only when its scheme and host:port equal
@@ -96,7 +96,7 @@ The settings behind the arrows:
    the image uses 3.12.7) and `cryptography==46.0.3` (`console/requirements.txt`, kept equal to the
    root `Dockerfile`'s pin).
 7. **On the machine you run `deploy/amt_admin.py` from** (section 8): the repository checked out with
-   amt-mcp's own dependencies installed (`pip install 'mcp>=1.26,<2' pillow`, because `amt_admin.py`
+   amt-mcp's own dependencies installed (`pip install 'mcp>=2.4,<3' pillow`, because `amt_admin.py`
    imports `amt_fleet`, which imports the server modules), a vault-cli vault, and ssh access to
    the Docker host.
 

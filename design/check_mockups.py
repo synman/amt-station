@@ -575,7 +575,7 @@ def schema_check(path):
     try:
         sys.path.insert(0, os.path.dirname(D)); import asyncio, amt_server, jsonschema
         tools = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}
-        schema = tools["amt_console_input"].inputSchema
+        schema = tools["amt_console_input"].input_schema
         item = schema["properties"]["actions"]["items"]; defs = schema.get("$defs", {})
         v = jsonschema.Draft202012Validator({**item, "$defs": defs})
         errs = [(e, sorted(x.message for x in v.iter_errors(e))) for e in entries]

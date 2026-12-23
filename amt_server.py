@@ -9,7 +9,7 @@ device_manage, identity_manage; the viewers mirror_link and serial_link). ``buil
 bare gated server; ``register_tools`` adds the tools, so tests can build either. What the
 server provides:
 
-* streamable-HTTP FastMCP, ``stateless_http=True``;
+* streamable-HTTP MCPServer, stateless (``stateless_http=True`` on ``streamable_http_app``);
 * the shared admin-token bearer gate (``amt_gate``) as a per-call dispatch wrapper;
 * refusals are MCP tool errors, never HTTP 401/403.
 
@@ -45,17 +45,16 @@ from amt_gate import (
     HASH_ENV,
     TRANSPORT_ENV,
     BearerContextMiddleware,
-    GatedFastMCP,
+    GatedMCPServer,
     configure_call_log,
     configured_hash,
     is_stdio_transport,
 )
 
 # This app's version-of-record, semver, bumped by hand with every change to a serving module
-# (hooks/version_bump_gate.py enforces the bump). FastMCP
-# takes no version= kwarg; the lowlevel Server's version is what initialize reports, so
-# build_server sets it. Never derive it from a library or package metadata.
-__version__ = "1.0.2"
+# (hooks/version_bump_gate.py enforces the bump). build_server passes it as MCPServer(version=...),
+# which is what initialize reports. Never derive it from a library or package metadata.
+__version__ = "1.1.0"
 
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -78,17 +77,17 @@ INSTRUCTIONS = (
 )
 
 
-def build_server() -> GatedFastMCP:
-    """Construct a fresh gated, stateless FastMCP with no tools registered."""
-    server = GatedFastMCP("amt-mcp", instructions=INSTRUCTIONS, stateless_http=True)
-    server._mcp_server.version = __version__
-    return server
+def build_server() -> GatedMCPServer:
+    """Construct a fresh gated MCPServer with no tools registered."""
+    # subscriptions=False: no subscriptions/listen, a long-lived anonymous stream 1.x never had.
+    return GatedMCPServer("amt-mcp", instructions=INSTRUCTIONS, version=__version__,
+                          subscriptions=False)
 
 
-def register_tools(server: GatedFastMCP) -> GatedFastMCP:
+def register_tools(server: GatedMCPServer) -> GatedMCPServer:
     """Register the nine read tools (read-only, titled, no ``confirmed``) and the fourteen
     write tools (eight in ``amt_write``, the two composite logon tools, the two viewers and the two
-    management tools; ``readOnlyHint`` False, each with a ``confirmed`` guard) on ``server``. Being on ``GatedFastMCP`` they are bearer-gated
+    management tools; ``readOnlyHint`` False, each with a ``confirmed`` guard) on ``server``. Being on ``GatedMCPServer`` they are bearer-gated
     automatically."""
     for fn, name, title in (*amt_tools.TOOL_SPECS, *amt_fleet.READ_TOOL_SPECS,
                             *amt_identity.READ_TOOL_SPECS, *amt_captures.READ_TOOL_SPECS):
@@ -126,11 +125,11 @@ def _allowed_hosts(extra: str) -> tuple[list[str], list[str]]:
     return hosts, origins
 
 
-def build_http_app(server: GatedFastMCP, extra_hosts: str = ""):
+def build_http_app(server: GatedMCPServer, extra_hosts: str = ""):
     """Return the ASGI app: the bearer-recording middleware around streamable_http_app().
 
-    Transport security must be set before streamable_http_app() bakes it in. DNS-rebinding
-    protection stays on; the default allowlist is loopback only.
+    Transport security is passed to streamable_http_app(); an explicit value replaces the SDK's
+    loopback-only default. DNS-rebinding protection stays on.
     """
     # Fail closed: refuse to build the HTTP app while the env marks stdio, so a
     # stray AMT_TRANSPORT=stdio (compose, leftover shell) can never serve the
@@ -141,10 +140,12 @@ def build_http_app(server: GatedFastMCP, extra_hosts: str = ""):
             "the stdio skip would leave the mount ungated (fail closed)"
         )
     hosts, origins = _allowed_hosts(extra_hosts)
-    server.settings.transport_security = TransportSecuritySettings(
+    security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True, allowed_hosts=hosts, allowed_origins=origins
     )
-    return BearerContextMiddleware(server.streamable_http_app())
+    return BearerContextMiddleware(
+        server.streamable_http_app(stateless_http=True, transport_security=security)
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -169,14 +170,10 @@ def main(argv: list[str] | None = None) -> int:
 
     import uvicorn
 
-    # Set host/port in code after construction: FastMCP.__init__ sets them explicitly and
-    # would shadow FASTMCP_* environment values.
-    mcp.settings.host = os.environ.get("AMT_BIND_HOST", DEFAULT_BIND_HOST)
-    mcp.settings.port = int(os.environ.get("AMT_PORT", DEFAULT_PORT))
+    host = os.environ.get("AMT_BIND_HOST", DEFAULT_BIND_HOST)
+    port = int(os.environ.get("AMT_PORT", DEFAULT_PORT))
     app = build_http_app(mcp, os.environ.get("AMT_ALLOWED_HOSTS", ""))
-    uvicorn.Server(
-        uvicorn.Config(app, host=mcp.settings.host, port=mcp.settings.port, log_level="info")
-    ).run()
+    uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info")).run()
     return 0
 
 

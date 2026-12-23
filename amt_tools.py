@@ -9,7 +9,7 @@ Implementations are plain sync functions (``status``, ``screenshot``, ...) so te
 them with a mocked transport; the ``amt_*`` coroutines are the registered tool surface and
 push the blocking network work onto a thread so one slow AMT call never stalls the server.
 
-Errors raise (FastMCP turns them into ``isError`` results); no tool returns a success that
+Errors raise (the gate's wrapper turns them into ``isError`` results); no tool returns a success that
 carries an error field. The one structured exception is a composite tool's precondition abort
 (``{"aborted": true, "reason": ...}``): the console was not the screen it may type into, so it
 typed nothing, which is a refusal to act rather than a failure. Every AMT class name below that is not marked "proven" is the

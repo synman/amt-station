@@ -18,6 +18,8 @@ import time
 from pathlib import Path
 
 import pytest
+from mcp import Client
+from mcp.server.mcpserver.exceptions import ToolError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -32,6 +34,7 @@ import amt_write  # noqa: E402
 import amt_wsman  # noqa: E402
 import wire as wirelib  # noqa: E402
 from test_skeleton import TOKEN, TOKEN_HASH, _client, _rpc  # noqa: E402
+from test_redir import FakeSock as PeerSock  # noqa: E402
 
 def _any_real_ocr() -> bool:
     for _name, run in amt_tools.OCR_BACKENDS:
@@ -813,8 +816,8 @@ def test_a_windows_signin_expectation_matches_the_tile_against_the_vaulted_user_
 
 def test_expect_is_a_documented_optional_schema_parameter_of_the_registered_tool():
     tool = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}["amt_console_input"]
-    prop = tool.inputSchema["properties"]["expect"]
-    assert "expect" not in tool.inputSchema.get("required", [])
+    prop = tool.input_schema["properties"]["expect"]
+    assert "expect" not in tool.input_schema.get("required", [])
     assert prop["description"].strip() and prop["default"] is None
     enum = prop["anyOf"][0]["items"]["enum"]
     assert enum == list(amt_write.EXPECT_LABELS) and "unknown" not in enum
@@ -1321,18 +1324,18 @@ def test_wsman_invoke_unpinned_device_is_refused(wire, monkeypatch):
 
 def test_the_registered_schema_matches_the_vocabularies():
     tools = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}
-    props = lambda n: tools[n].inputSchema["properties"]   # noqa: E731
+    props = lambda n: tools[n].input_schema["properties"]   # noqa: E731
     assert props("amt_power")["action"]["enum"] == list(amt_write.POWER_ACTIONS)
     assert props("amt_power")["action"]["default"] == "restart"
     assert props("amt_set_next_boot")["target"]["enum"] == list(amt_write.BOOT_TARGETS)
     assert set(props("amt_set_next_boot")["options"]["anyOf"][0]["propertyNames"]["enum"]) == set(amt_write.BOOT_OPTIONS)
-    assert tools["amt_console_input"].inputSchema["$defs"]["ConsoleAction"]["properties"]["macro"]["anyOf"][0]["enum"] \
+    assert tools["amt_console_input"].input_schema["$defs"]["ConsoleAction"]["properties"]["macro"]["anyOf"][0]["enum"] \
         == list(amt_write.KEY_MACROS)
     assert props("amt_configure")["area"]["enum"] == ["network", "internet", "security", "users", "kvm", "features"]
     assert set(props("amt_wsman_invoke")["operation"]["enum"]) == {"put", "create", "delete", "invoke"}
     for name in SYNC_CALLS:
         t = tools[name]
-        assert t.annotations.readOnlyHint is False and "confirmed" in t.inputSchema["properties"]
+        assert t.annotations.read_only_hint is False and "confirmed" in t.input_schema["properties"]
 
 
 def test_every_write_tool_description_states_the_guard_and_the_pin():
@@ -1582,7 +1585,7 @@ def test_over_http_the_json_boolean_true_proceeds(wire):
 def test_the_confirmed_schema_is_a_boolean_that_defaults_to_false_on_every_destructive_tool():
     tools = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}
     for name in HTTP_ARGS:
-        prop = tools[name].inputSchema["properties"]["confirmed"]
+        prop = tools[name].input_schema["properties"]["confirmed"]
         assert prop["type"] == "boolean" and prop["default"] is False, name
 
 
@@ -1591,8 +1594,8 @@ def test_the_confirmed_schema_is_a_boolean_that_defaults_to_false_on_every_destr
 def test_every_write_tool_is_marked_destructive():
     tools = {t.name: t for t in asyncio.run(amt_server.mcp.list_tools())}
     for name in HTTP_ARGS:
-        assert tools[name].annotations.destructiveHint is True, name
-        assert tools[name].annotations.readOnlyHint is False, name
+        assert tools[name].annotations.destructive_hint is True, name
+        assert tools[name].annotations.read_only_hint is False, name
 
 
 def test_descriptions_carry_the_warnings_the_review_asked_for():
@@ -1677,3 +1680,115 @@ def test_offered_actions_accept_one_value_or_a_list_and_none_means_unknown():
     assert amt_write.offered_power_actions("2") == ["power_on"]
     assert amt_write.offered_power_actions(["10", "11"]) == ["hard_reset", "nmi"]
     assert amt_write.offered_power_actions(None) is None
+
+
+# -- refusal words a caller reads through the server --
+# Each row drives the real code that raises its word. Only transport is faked: the fixtures above,
+# plus the three seams below. ``boot_target_not_allowed`` has no path through the server: the tool's
+# BootTarget Literal is the same tuple as the allowlist, so the schema stops the word first. Its real
+# raise (amt_write.py, set_next_boot) is read through the wrapper instead. ``unknown_power_action``,
+# ``unknown_boot_option`` and ``boot_option_needs_bool`` are checked in test_error_text.py as direct
+# validator calls, for the same reason: the schema stops them before the code.
+
+_REAL_WSMAN_TRANSPORT = amt_wsman.transport      # captured before the ``wire`` fixture replaces it
+_REAL_SOL_SESSION = amt_redir.SolSession     # captured before the ``env`` fixture replaces it
+_DENIED = type("Denied", (), {"msg": type("M", (), {
+    "get_all": staticmethod(lambda name: ['Digest realm="AMT", nonce="n0nce", qop="auth", algorithm=MD5'])})})()
+
+
+def _call(tool, arguments):
+    async def go():
+        async with Client(amt_server.mcp) as client:
+            return await client.call_tool(tool, arguments)
+
+    return asyncio.run(go())
+
+
+def _caller_text(tool, arguments):
+    result = _call(tool, arguments)
+    assert result.is_error is True, tool
+    return " ".join(block.text for block in result.content if hasattr(block, "text"))
+
+
+def _power_state_not_offered(wire, monkeypatch):
+    wire.instances["CIM_AssociatedPowerManagementService"] = {"PowerState": "2", "AvailableRequestedPowerStates": ["10", "11"]}
+
+
+def _amt_answers_401(wire, monkeypatch):
+    monkeypatch.setattr(amt_wsman, "transport", _REAL_WSMAN_TRANSPORT)
+    monkeypatch.setattr(amt_wsman, "_exchange", lambda device, data, headers: (401, _DENIED, ""))
+
+
+def _host_pin_differs(wire, monkeypatch):
+    FakeKvm.presented_fp = "0" * 64
+
+
+def _host_has_no_pin(wire, monkeypatch):
+    unpin(monkeypatch)
+
+
+def _sol_start_refused(wire, monkeypatch):
+    class StartRefused(_REAL_SOL_SESSION):
+        def connect(self):
+            self.s = self.fake = PeerSock(lambda frame: bytes([0x11, 3]) + bytes(10) + bytes([0]))
+            self.cert_fp = PIN
+
+    monkeypatch.setattr(amt_redir, "SolSession", StartRefused)
+
+
+def _screen_is_bios(wire, monkeypatch):
+    fake_screen(monkeypatch, "bios-setup")
+
+
+def _screen_unreadable(wire, monkeypatch):
+    fake_screen(monkeypatch, "bios-setup", "ocr_failed")
+
+
+def _readback_has_no_return_value(wire, monkeypatch):
+    wire.return_values[("CIM_BootService", "SetBootConfigRole")] = None
+
+
+STEP = [{"kind": "key", "key": "enter"}]
+REFUSAL_ROWS = [
+    ("power_state_not_available", "amt_power", {"action": "shutdown", "confirmed": True}, _power_state_not_offered),
+    ("wsman_auth_failed_401", "amt_power", {"action": "restart", "confirmed": True}, _amt_answers_401),
+    ("tls_leaf_pin_mismatch", "amt_console_input", {"actions": STEP, "confirmed": True}, _host_pin_differs),
+    ("tls_leaf_unpinned_refused", "amt_console_input", {"actions": STEP, "confirmed": True}, _host_has_no_pin),
+    ("redir_start_status_3", "amt_sol", {"text": "", "confirmed": True}, _sol_start_refused),
+    ("screen_not_expected", "amt_console_input",
+     {"actions": STEP, "confirmed": True, "expect": ["grub"]}, _screen_is_bios),
+    ("screen_not_identified", "amt_console_input",
+     {"actions": STEP, "confirmed": True, "expect": ["bios-setup"]}, _screen_unreadable),
+    ("secret_field_refused", "amt_wsman_invoke",
+     {"operation": "put", "class_name": "AMT_Foo", "fields": {"Password": "x"}, "confirmed": True}, None),
+    ("completed=", "amt_set_next_boot", {"target": "pxe", "confirmed": True}, _readback_has_no_return_value),
+]
+
+
+@pytest.mark.parametrize("word,tool,arguments,setup", REFUSAL_ROWS, ids=[row[0] for row in REFUSAL_ROWS])
+def test_a_caller_reads_the_refusal_word_from_the_real_code_path(wire, monkeypatch, word, tool, arguments, setup):
+    monkeypatch.setenv(amt_gate.TRANSPORT_ENV, "stdio")
+    if setup:
+        setup(wire, monkeypatch)
+    assert word in _caller_text(tool, arguments)
+
+
+def test_ider_unmount_timeout_reaches_the_caller_while_the_session_is_held(wire, images, monkeypatch):
+    monkeypatch.setenv(amt_gate.TRANSPORT_ENV, "stdio")
+    make_image(images, "boot.iso", 512)
+    release = threading.Event()
+    monkeypatch.setattr(FakeIder, "serve", lambda self, stop, poll=0.5: release.wait(10))   # ignores stop
+    monkeypatch.setattr(amt_write, "IDER_UNMOUNT_JOIN_SECONDS", 0.05)
+    try:
+        assert _call("amt_ider", {"action": "mount", "iso_path": "boot.iso", "confirmed": True}).is_error is not True
+        assert "ider_unmount_timeout" in _caller_text("amt_ider", {"action": "unmount", "confirmed": True})
+    finally:
+        release.set()
+
+
+def test_boot_target_not_allowed_is_read_through_the_wrapper_because_the_schema_stops_it_first(wire):
+    # amt_write.set_next_boot raises it for a target outside BOOT_TARGETS (amt_write.py:299). The
+    # BootTarget Literal is that same tuple, so no tool call reaches the raise; the real raise is read here.
+    with pytest.raises(ToolError, match=r"boot_target_not_allowed:'usb'"):
+        amt_gate.wrap_tool_errors(amt_write.set_next_boot)("usb", confirmed=True)
+    assert_nothing_sent(wire)

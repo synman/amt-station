@@ -10,7 +10,7 @@ Intel AMT MCP server (MeshCommander parity) plus a separate web console. Streama
 
 Full text, mechanisms and live-verification notes for each: `docs/agent-guardrails.md`.
 
-- **Bearer gate is mandatory and fails closed.** Every tool call is gated in `amt_gate.py`; refusals are MCP tool errors, never HTTP 401/403. Never pass `auth=`/`token_verifier=` to `FastMCP`, never add a tool outside `GatedFastMCP`.
+- **Bearer gate is mandatory and fails closed.** Every tool call is gated in `amt_gate.py`; refusals are MCP tool errors, never HTTP 401/403. Never pass `auth=`/`token_verifier=` to `MCPServer`, never add a tool outside `GatedMCPServer`.
 - **Only the token's SHA-256 is ever configured** (`AMT_BEARER_SHA256`; the console's second bearer is `AMT_CONSOLE_BEARER_SHA256`). The raw token is never stored, logged, put in env/argv/compose/image or accepted in plaintext. Never add a principal check to a tool body.
 - **Secrets stay in-process.** The AMT password and any typed host credential are resolved via `amt_vault` at call time; none is a tool argument, return value, log line, exception text or file. Typed credentials go only through the vaulted-secret path.
 - **Do not run a write tool against a host without the operator's per-action approval.** Most write tools are mock-tested only; a class or method tagged `TODO verify-live` is unverified.

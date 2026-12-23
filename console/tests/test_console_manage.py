@@ -112,7 +112,7 @@ class Real:
         def run(a):
             try:
                 return fn(a)
-            except (ValueError, KeyError, OSError, amt_vault.VaultError) as ex:         # what FastMCP turns an exception into
+            except (ValueError, KeyError, OSError, amt_vault.VaultError) as ex:         # what the gate's wrapper turns an exception into
                 return tool_error(f"Error executing tool {name}: {ex}")
         return run
 

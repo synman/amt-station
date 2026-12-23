@@ -173,8 +173,6 @@ def test_the_http_start_turns_the_call_log_on(monkeypatch):
     import uvicorn
 
     monkeypatch.setattr(uvicorn.Server, "run", lambda self: None)
-    monkeypatch.setattr(amt_server.mcp.settings, "host", "127.0.0.1")
-    monkeypatch.setattr(amt_server.mcp.settings, "port", 8765)
     assert amt_gate.call_log.handlers == []
     assert amt_server.main(["--transport", "http"]) == 0
     assert len(amt_gate.call_log.handlers) == 1

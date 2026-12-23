@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "amt-mcp"
-version = "1.0.2"
+version = "1.1.0"
 description = "Intel AMT MeshCommander-parity MCP server (bearer-gated streamable HTTP, direct AMT TLS)"
 requires-python = ">=3.10"
-# Floor is 1.26: the bearer gate overrides FastMCP.call_tool/read_resource/get_prompt,
-# which relies on tools/call|resources/read|prompts/get routing through those methods.
+# Floor is 2.4 (SDK v2 only): the bearer gate overrides MCPServer.call_tool/read_resource/get_prompt
+# and add_tool, and relies on tools/call|resources/read|prompts/get routing through those methods.
 # Re-verify the gate's dispatch interception (tests/test_skeleton.py) on any SDK bump.
-dependencies = ["mcp>=1.26,<2", "pillow>=10"]   # Pillow: mirror JPEG encoding
+dependencies = ["mcp>=2.4,<3", "pillow>=10"]   # Pillow: mirror JPEG encoding
 
 [project.optional-dependencies]
 # Screen-text recognition for amt_remote_logon / amt_remote_logoff (they fail closed without it):

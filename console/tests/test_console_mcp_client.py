@@ -26,12 +26,12 @@ def test_the_tool_table_matches_the_live_amt_mcp_schemas():
     assert set(mcp_client.TOOLS) == set(live), "a tool was added or removed in amt-mcp: update console/mcp_client.py TOOLS"
     optional_device = {"amt_devices", "amt_identities"}
     for name, (needs_device, read_only) in mcp_client.TOOLS.items():
-        props = live[name].inputSchema.get("properties", {})
-        assert read_only == bool(live[name].annotations.readOnlyHint), name
+        props = live[name].input_schema.get("properties", {})
+        assert read_only == bool(live[name].annotations.read_only_hint), name
         assert needs_device == ("device" in props and name not in optional_device), name
         assert ("confirmed" in props) == (not read_only), name
     for name, actions in mcp_client.UNCONFIRMED_ACTIONS.items():
-        enum = live[name].inputSchema["properties"]["action"]["enum"]
+        enum = live[name].input_schema["properties"]["action"]["enum"]
         assert set(actions) <= set(enum), name
 
 
@@ -87,7 +87,7 @@ def test_the_fake_answers_in_the_real_server_s_shape():
     (console_fakes.FakeAmt); a fake that sent structuredContent hid, until the first live deploy, that every console path read a null."""
     live = live_tools()
     assert len(live) > 20
-    assert [n for n, t in live.items() if t.outputSchema is not None] == []
+    assert [n for n, t in live.items() if t.output_schema is not None] == []
     fake = FakeAmt()
     try:
         fake.results["amt_status"] = lambda a: {"power": "on"}

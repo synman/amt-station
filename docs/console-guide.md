@@ -1243,7 +1243,7 @@ The suite is configured in `pyproject.toml` to run on every core with work steal
 without them they skip with a message saying the browser immutables were **not** checked.
 
 ```bash
-pip install -r console/requirements.txt 'mcp>=1.26,<2' pytest pytest-xdist httpx pillow playwright jsonschema
+pip install -r console/requirements.txt 'mcp>=2.4,<3' pytest pytest-xdist httpx pillow playwright jsonschema
 python3 -m playwright install chromium
 
 python3 -m pytest console/tests                                   # the console, on every core
