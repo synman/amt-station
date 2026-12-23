@@ -164,7 +164,8 @@ NETWORK_CALLS = [
     ("amt_devices", {"action": "pin_check", "device": "my-server-1"}),
 ]
 COVERED = {name for name, _ in NETWORK_CALLS} | {"amt_images", "amt_device_manage", "amt_identities",
-                                                  "amt_identity_manage", "amt_captures"}
+                                                  "amt_identity_manage", "amt_captures",
+                                                  "amt_get_skill"}
 # Calls that dial AMT but hold no credential: amt_devices pin_check reads the TLS leaf only.
 CREDENTIAL_FREE = {"amt_devices"}
 CREDENTIAL_CALLS = [(n, a) for n, a in NETWORK_CALLS if n not in CREDENTIAL_FREE]

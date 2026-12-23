@@ -146,8 +146,10 @@ def power(action: str = DEFAULT_POWER_ACTION, device: str = DEFAULT_DEVICE,
         raise ValueError(f"power_state_not_available: AMT does not offer {action} now; it offers "
                          f"{', '.join(offered) or 'nothing'}. Nothing was sent. A boot menu or an OS "
                          f"without the AMT agent offers only the hard actions.")
-    # An invoke-level fault/transport error means the request did not go: that raises, and a retry
-    # is safe. Past this line the request is sent, so nothing below may raise (a retry would repeat it).
+    # Before the send, a refused connection or a failed TLS handshake raises and nothing was sent. After it,
+    # a timeout or reset can raise too, so the outcome is unknown and a retry needs a status read first.
+    # A SOAP fault or an HTTP error is the device answering, not a transport failure. Past this line nothing
+    # below may raise (a retry would repeat the power action).
     out = ww.invoke(*POWER_SERVICE, {"PowerState": state,
                                      "ManagedElement": ww.epr("CIM_ComputerSystem", MANAGED_SYSTEM)},
                     device=device, password=pw, rv_required=False)

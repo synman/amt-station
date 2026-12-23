@@ -63,7 +63,7 @@ def _in_range(version: str, spec: str) -> bool:
 def test_dockerfile_mcp_pin_is_inside_the_pyproject_range_and_excludes_1x():
     requirement = next(dep for dep in tomllib.loads((REPO / "pyproject.toml").read_text())
                        ["project"]["dependencies"] if dep.startswith("mcp"))
-    span = requirement.removeprefix("mcp")
+    span = re.sub(r"\[[^\]]*\]", "", requirement.removeprefix("mcp"))   # drop the mcp[skills] extra
     pin = re.search(r"ARG MCP_VERSION=([0-9.]+)", (REPO / "Dockerfile").read_text()).group(1)
     assert _in_range(pin, span), (pin, requirement)
     assert not _in_range("1.26.0", span)

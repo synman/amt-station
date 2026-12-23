@@ -1,6 +1,6 @@
 # amt-mcp: MCP server guide
 
-This is the reference for the amt-mcp server: what it is made of, how a call travels through it, what each of its 23 tools does and refuses, and how to change it safely. It is written for a developer or agent who needs to understand, operate or extend the server.
+This is the reference for the amt-mcp server: what it is made of, how a call travels through it, what each of its 24 tools does and refuses, and how to change it safely. It is written for a developer or agent who needs to understand, operate or extend the server.
 
 Everything here was checked against the source in this repository. Where a number comes from the code (a limit, a default, a timeout) the symbol that holds it is named, so the guide can be re-checked with `grep`. Section 15 lists the anchors and the changes that make this guide stale.
 
@@ -295,7 +295,7 @@ The WS-MAN user is always `admin` (`amt_wsman.USER`). The host logon's `user` is
 
 ## 6. Tool reference
 
-The surface is **23 tools**: 9 read, 14 write (including the two composite tools and the two viewer tools). To regenerate the tables below from the live server:
+The surface is **24 tools**: 10 read, 14 write (including the two composite tools and the two viewer tools). The served skills (`skills/drive-console`, `skills/power-and-boot`) describe these tools; section 12 and the skill texts change together with these tables. To regenerate the tables below from the live server:
 
 ```bash
 cd amt-mcp && python3 -c "import asyncio, amt_server; [print(t.name, t.annotations.title, t.annotations.read_only_hint, t.annotations.destructive_hint, sorted(t.input_schema.get('properties', {}))) for t in asyncio.run(amt_server.mcp.list_tools())]"
@@ -303,7 +303,7 @@ cd amt-mcp && python3 -c "import asyncio, amt_server; [print(t.name, t.annotatio
 
 ### Annotations and guards at a glance
 
-Every tool declares `title` and `readOnlyHint`; all set `openWorldHint: true`. A tool's description (its docstring) is capped at 2048 characters and its first sentence at 400 by `tests/test_conformity.py`.
+Every tool declares `title` and `readOnlyHint`; all but `amt_get_skill` set `openWorldHint: true`. A tool's description (its docstring) is capped at 2048 characters and its first sentence at 400 by `tests/test_conformity.py`.
 
 | Tool | Title | `readOnlyHint` | `destructiveHint` | `idempotentHint` | `confirmed` needed | Per-device lock |
 |------|-------|:--:|:--:|:--:|----------------------|:--:|
@@ -316,6 +316,7 @@ Every tool declares `title` and `readOnlyHint`; all set `openWorldHint: true`. A
 | `amt_devices` | AMT Managed Servers | true | false | true | no | no |
 | `amt_identities` | AMT Identities | true | false | true | no | no |
 | `amt_captures` | AMT Captures | true | false | **false** | no | no |
+| `amt_get_skill` | AMT Get Skill | true | false | true | no | no |
 | `amt_remote_logon` | AMT Remote Windows Logon | false | true | false | always | yes |
 | `amt_remote_logoff` | AMT Remote Windows Logoff | false | true | false | always | yes |
 | `amt_power` | AMT Power Action | false | true | false | always | yes |
@@ -404,6 +405,10 @@ Parameters: `action` (`list`, `show`, `pin_check`; default `list`), `device` (ne
 
 Parameters: `device` (optional filter). See section 5. Reads the vault's entry names only.
 
+#### amt_get_skill
+
+Parameters: `name` (optional). Empty lists the served skills with a description each; a served name returns its whole SKILL.md as `text`. Reads a file of this server only: no device, vault or network. Any other name is refused as `unknown_skill` and no file is opened for it.
+
 #### amt_captures
 
 Parameters: `action` (`list` or `fetch`, default `list`), `name`, `offset`, `limit` (1 to 200, default 50).
@@ -436,7 +441,7 @@ Calls `CIM_PowerManagementService.RequestPowerStateChange` with the state below 
 | `hard_reset` | 10 | **no** |
 | `nmi` | 11 | **no** |
 
-The default is graceful. A hard reset is sent only when `hard_reset` is named, and a graceful request that AMT refuses is never downgraded. Before sending, the tool reads `AvailableRequestedPowerStates` and refuses an action AMT does not offer now (`power_state_not_available`, naming the actions it does offer; a boot menu offers only `hard_reset` and `nmi`). If that list cannot be read, AMT decides. Once the request is sent nothing below it raises: the result carries `applied` (`true`, or `"unknown"` when the reply had no `ReturnValue`), `requested_state`, `graceful`, `return_value`, and a readback (`readback: "ok"` with `power_state_after`, or `readback: "unavailable"`). AMT applies the change asynchronously, so `power_state_after` can still show the old state. To boot into firmware setup or PXE, call `amt_set_next_boot` first.
+The default is graceful. A hard reset is sent only when `hard_reset` is named, and a graceful request that AMT refuses is never downgraded. Before sending, the tool reads `AvailableRequestedPowerStates` and refuses an action AMT does not offer now (`power_state_not_available`, naming the actions it does offer; a boot menu offers only `hard_reset` and `nmi`). If that list cannot be read, AMT decides. Once the request is sent nothing below it raises: the result carries `applied` (`true`, or `"unknown"` when the reply had no `ReturnValue`), `requested_state`, `graceful`, `return_value`, and a readback (`readback: "ok"` with `power_state_after`, or `readback: "unavailable"`). A transport failure on the power request is `wsman_unreachable`: a refused connection sent nothing; a timeout or reset can come after the request left, so the outcome is unknown and a status read comes before any retry. A SOAP fault or an HTTP error is the device's answer. AMT applies the change asynchronously, so `power_state_after` can still show the old state. To boot into firmware setup or PXE, call `amt_set_next_boot` first.
 
 #### amt_set_next_boot
 
@@ -853,6 +858,7 @@ Errors reach the client as `Error executing tool <name>: <message>` with `isErro
 | `ffmpeg_missing`, `ffmpeg_failed`, `recording_empty` | Recording encode, reported in `last_recording.encoding`. |
 | `identity_in_use`, `identity_not_found`, `identity_not_console_entry`, `identity_name_invalid`, `identity_name_not_allowed`, `identity_intake_needs_AMT_PUBLIC_BASE_URL` | `amt_identity_manage`. |
 | `capture_name_required`, `capture_name_invalid`, `capture_not_found` | `amt_captures`. |
+| `unknown_skill: known skills are ...` | `amt_get_skill`: the name is not a served skill (empty, a path, a traversal or a wrong case). Nothing was read. |
 
 Composite-tool abort reasons are a structured result, not an error; they are in section 9.
 
@@ -888,7 +894,7 @@ python3 -m pytest -n 0 tests/test_mirror.py   # one process, one file
 
 ### The conformity test
 
-`tests/test_conformity.py` reads `mcp.list_tools()` (what a client receives, not the decorators) and asserts: exactly 23 tools (`EXPECTED_TOOLS`) split into the literal `READ_TOOLS` (9) and `WRITE_TOOLS` (14) sets, independent of the parity manifest; every tool has a non-empty description of at most 2048 characters, a title (unique across tools) and a `readOnlyHint`; every parameter has a schema description and a name in `[A-Za-z0-9_.-]{1,64}`; read tools are `readOnlyHint: true` with no `confirmed`; write tools are `readOnlyHint: false` with a boolean `confirmed` defaulting to false; each description's first sentence is at most 400 characters; the server `INSTRUCTIONS` fit in 2048 characters; the manifest's kinds agree with the sets; and `evaluation.xml` holds 10 well-formed question and answer pairs. The checker itself is tested with deliberately broken tools, so a vacuous pass is not possible.
+`tests/test_conformity.py` reads `mcp.list_tools()` (what a client receives, not the decorators) and asserts: exactly 24 tools (`EXPECTED_TOOLS`) split into the literal `READ_TOOLS` (10) and `WRITE_TOOLS` (14) sets, independent of the parity manifest; every tool has a non-empty description of at most 2048 characters, a title (unique across tools) and a `readOnlyHint`; every parameter has a schema description and a name in `[A-Za-z0-9_.-]{1,64}`; read tools are `readOnlyHint: true` with no `confirmed`; write tools are `readOnlyHint: false` with a boolean `confirmed` defaulting to false; each description's first sentence is at most 400 characters; the server `INSTRUCTIONS` fit in 2048 characters; the manifest's kinds agree with the sets; and `evaluation.xml` holds 10 well-formed question and answer pairs. The checker itself is tested with deliberately broken tools, so a vacuous pass is not possible.
 
 ### Real frames and frames kept outside the repo
 
@@ -962,4 +968,4 @@ Update this guide in the same change as the code. The source anchors:
 | 13 Testing | `pyproject.toml` `addopts`; `python3 -m pytest tests --collect-only -q -n 0`; `tests/test_conformity.py` | The runner, the counts' order of magnitude or the conformity rules change |
 | 15 Known gaps | `grep -rn "TODO verify-live" amt_*.py`; the live-verification notes in `docs/agent-guardrails.md` | A path is verified live, or a gap is closed |
 
-Counts in this guide (23 tools, 9 read and 14 write, 15 power actions, 16 boot options, 25 macros, 10 settings areas, 16 real frames) come from the code; re-derive them with the commands above rather than editing the numbers by hand.
+Counts in this guide (24 tools, 10 read and 14 write, 15 power actions, 16 boot options, 25 macros, 10 settings areas, 16 real frames) come from the code; re-derive them with the commands above rather than editing the numbers by hand.

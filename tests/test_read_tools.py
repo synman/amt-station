@@ -580,7 +580,7 @@ def test_read_tool_is_refused_anonymously_and_allowed_with_bearer(amt):
 
 def test_every_tool_is_gated_anonymously(amt, kvm):
     names = [t.name for t in asyncio.run(amt_server.mcp.list_tools())]
-    assert len(names) == 23
+    assert len(names) == 24
     with _client(_tools_server()) as c:
         for name in names:
             res = _call(c, name)

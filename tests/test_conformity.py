@@ -13,13 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import amt_parity  # noqa: E402
 from amt_server import mcp  # noqa: E402
 
-# Nine read tools (amt_devices the seventh, amt_identities the eighth, amt_captures the ninth), the eight write tools,
+# Ten read tools (amt_devices the seventh, amt_identities the eighth, amt_captures the ninth, amt_get_skill the tenth), the eight write tools,
 # the two composite write tools, the mirror and the serial terminal, amt_device_manage and amt_identity_manage; each
 # later packet raises this.
-EXPECTED_TOOLS = 23
+EXPECTED_TOOLS = 24
 # Independent of the manifest: a tool mislabeled there must still fail here.
 READ_TOOLS = frozenset({"amt_status", "amt_screenshot", "amt_inventory", "amt_logs", "amt_settings",
-                        "amt_wsman_get", "amt_devices", "amt_identities", "amt_captures"})
+                        "amt_wsman_get", "amt_devices", "amt_identities", "amt_captures", "amt_get_skill"})
+
 WRITE_TOOLS = frozenset({"amt_power", "amt_set_next_boot", "amt_console_input", "amt_sol", "amt_ider",
                          "amt_images", "amt_configure", "amt_wsman_invoke", "amt_remote_logon", "amt_remote_logoff",
                          "amt_mirror_link", "amt_serial_link", "amt_device_manage", "amt_identity_manage"})
@@ -69,12 +70,12 @@ def problems(t, is_read: bool) -> list[str]:
     return out
 
 
-def test_tool_surface_is_exactly_the_23_classified_tools():
+def test_tool_surface_is_exactly_the_24_classified_tools():
     tools = _tools()
     names = {t.name for t in tools}
     assert len(tools) == EXPECTED_TOOLS == len(names), f"{len(tools)} tools, expected {EXPECTED_TOOLS}"
     assert names == READ_TOOLS | WRITE_TOOLS and not READ_TOOLS & WRITE_TOOLS
-    assert (len(READ_TOOLS), len(WRITE_TOOLS)) == (9, 14)
+    assert (len(READ_TOOLS), len(WRITE_TOOLS)) == (10, 14)
 
 
 def test_every_tool_conforms():
@@ -110,13 +111,13 @@ def test_tool_titles_are_unique():
 
 def test_manifest_kinds_agree_with_the_literal_sets():
     kinds = {r["name"]: r["kind"] for r in amt_parity.TOOLS}
-    assert {n for n, k in kinds.items() if k == "read"} == READ_TOOLS
+    assert {n for n, k in kinds.items() if k == "read"} == READ_TOOLS - set(amt_parity.SERVER_ONLY_TOOLS)
     assert {n for n, k in kinds.items() if k in ("write", "composite", "mirror")} == WRITE_TOOLS
 
 
 def test_tool_names_are_exactly_the_implemented_parity_rows():
     names = {t.name for t in _tools()}
-    assert names == {r["name"] for r in amt_parity.TOOLS if r["status"] == amt_parity.IMPLEMENTED}
+    assert names == {r["name"] for r in amt_parity.TOOLS if r["status"] == amt_parity.IMPLEMENTED} | set(amt_parity.SERVER_ONLY_TOOLS)
 
 
 def test_tool_descriptions_lead_with_the_key_fact():
@@ -206,7 +207,7 @@ def test_checker_enforces_read_and_write_contracts():
 
 
 if __name__ == "__main__":
-    test_tool_surface_is_exactly_the_23_classified_tools()
+    test_tool_surface_is_exactly_the_24_classified_tools()
     test_every_tool_conforms()
     test_instructions_fit()
     print("CONFORMITY OK")

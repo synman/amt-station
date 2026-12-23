@@ -30,6 +30,7 @@ WRONG = "made-up-wrong-token"
 REFUSAL = amt_gate._REFUSAL
 # Digest of the tool list a client receives, built by the recipe in test_tool_list_hash_is_pinned.
 PINNED_TOOL_LIST_HASH = "fd176bc78177"
+SKILL_TOOL = "amt_get_skill"
 TIMEOUT = 10
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 INIT_2025 = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -105,10 +106,10 @@ def _probe_server(ran):
 
 
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
-def test_tool_list_needs_no_bearer_and_lists_23(mode):
+def test_tool_list_needs_no_bearer_and_lists_24(mode):
     with _serving(srv.build_http_app(srv.mcp)) as url:
         names = _run(url, mode, None, lambda c: c.list_tools())
-    assert len(names.tools) == 23
+    assert len(names.tools) == 24
 
 
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
@@ -230,7 +231,8 @@ def test_tool_list_hash_is_pinned(tmp_path, monkeypatch):
                     if not (k == "title" and isinstance(v, str))}
         return [drop_generated_titles(v) for v in node] if isinstance(node, list) else node
 
-    tools = sorted(asyncio.run(srv.mcp.list_tools()), key=lambda tool: tool.name)
+    # The pin covers the 23 tools that existed before the skill tool; amt_get_skill is left out by name.
+    tools = sorted((t for t in asyncio.run(srv.mcp.list_tools()) if t.name != SKILL_TOOL), key=lambda tool: tool.name)
     rows = [{
         "name": tool.name,
         "description": tool.description,

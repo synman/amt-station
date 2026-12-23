@@ -22,8 +22,9 @@ host's AMT over TLS, and a web console that drives the same tools. amt-station i
 | Settings | `amt_configure` (six typed areas), `amt_wsman_invoke` (any AMT/CIM/IPS write) |
 | Sign in | `amt_remote_logon`, `amt_remote_logoff` (Windows, Linux tty, serial; type only into a screen OCR positively identifies) |
 | Fleet | `amt_devices`, `amt_device_manage`, `amt_identities`, `amt_identity_manage`, `amt_captures` |
+| Skills | `amt_get_skill` (reads the skills this server serves: `drive-console`, `power-and-boot`) |
 
-23 tools in all. Every action that changes something takes `confirmed: true` and sends nothing without it.
+24 tools in all. Every action that changes something takes `confirmed: true` and sends nothing without it.
 
 ## How it stays safe
 
@@ -46,6 +47,7 @@ package this table does not name.
 | Dependency | Why |
 |---|---|
 | Python 3.11 or newer | The runtime. |
+| `pyyaml` (imported as `yaml`) | Reads the front matter of the served skill files. The `mcp[skills]` extra declares it. |
 | `mcp` (2.4 or newer, below 3) | The MCP server framework. Its HTTP stack brings `pydantic`, `starlette` and `uvicorn`, which the server also imports. |
 | `pillow` | Encodes the mirror's JPEG frames and prepares screen images for text recognition. |
 | `cryptography` | The console's passkey sign-in, and any vault CLI that needs it. |
@@ -134,6 +136,6 @@ About 2,950 tests, a few minutes on a laptop. No AMT host is contacted: AMT is m
 
 ## Status
 
-All 23 tools are built. Reads, the display mirror, the serial terminal, IDE-R mounts and the
+All 24 tools are built. Reads, the display mirror, the serial terminal, IDE-R mounts and the
 Linux console logon have run against a real AMT 19 host. Several write paths are tested only
 against mocks; the [MCP deep dive](docs/mcp-guide.md) lists the known gaps.

@@ -55,6 +55,8 @@ SERVING = (
     "amt_fleet.py",
     "amt_identity.py",
     "amt_captures.py",
+    "amt_skills.py",
+    "skills/*",
     "vendor/*",
 )
 HOOK = "pre-commit"

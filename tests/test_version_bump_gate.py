@@ -137,10 +137,10 @@ def test_serving_set_is_exactly_what_the_image_copies_and_the_app_name_is_ours()
               if line.startswith("COPY ")]
     modules = {n for c in copies for n in c if n.endswith(".py")}
     trees = {c[0] for c in copies if len(c) == 2 and not c[0].endswith(".py")}
-    assert len(modules) >= 19 and trees == {"vendor"}          # non-vacuous
+    assert len(modules) >= 19 and trees == {"vendor", "skills"}          # non-vacuous
     serving_modules = {p for p in mod.SERVING if p.endswith(".py")}
     assert serving_modules == modules                           # a module added to the image must be added to SERVING
-    assert "vendor/*" in mod.SERVING
+    assert "vendor/*" in mod.SERVING and "skills/*" in mod.SERVING
     for f in ("README.md", "AGENTS.md", "Dockerfile", "deploy/compose.yaml", "deploy/amt_admin.py",
               "tests/test_skeleton.py", "console/server.py", "pyproject.toml"):
         assert not mod.is_serving(f), f

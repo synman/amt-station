@@ -29,6 +29,7 @@ TOOLS: dict[str, tuple[bool, bool]] = {
     "amt_status": (True, True), "amt_screenshot": (True, True), "amt_inventory": (True, True),
     "amt_logs": (True, True), "amt_settings": (True, True), "amt_wsman_get": (True, True),
     "amt_devices": (False, True), "amt_identities": (False, True), "amt_captures": (False, True),
+    "amt_get_skill": (False, True),
     "amt_remote_logon": (True, False), "amt_remote_logoff": (True, False), "amt_power": (True, False),
     "amt_set_next_boot": (True, False), "amt_console_input": (True, False), "amt_sol": (True, False),
     "amt_ider": (True, False), "amt_images": (False, False), "amt_configure": (True, False),

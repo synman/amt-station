@@ -309,7 +309,7 @@ and `bad_url`.
 
 ### 4.2 The tool table
 
-`mcp_client.TOOLS` has 23 entries, mapping name to (needs an explicit `device`, read-only).
+`mcp_client.TOOLS` has 24 entries, mapping name to (needs an explicit `device`, read-only).
 `console/tests/test_console_mcp_client.py::test_the_tool_table_matches_the_live_amt_mcp_schemas`
 checks the table against the live amt-mcp schemas: the same tool names, `read_only` equals
 `readOnlyHint`, `device` required exactly where the schema has it (except the optional-device

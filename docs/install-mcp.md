@@ -6,7 +6,7 @@ Every value in this guide is an example: device key `my-server-1`, AMT addresses
 
 ## 1. What you are installing
 
-amt-mcp is a Python MCP server (MCP SDK 2.x) that manages Intel AMT hosts directly over TLS: WS-MAN on port 16993 and KVM, Serial-over-LAN and IDE-R redirection on port 16995. It registers 23 tools: 9 read-only (status, screenshot, inventory, logs, settings, WS-MAN get, devices, identities, captures) and 14 that change something and need `confirmed=true`. There is no MeshCommander, web relay or browser in the path.
+amt-mcp is a Python MCP server (MCP SDK 2.x) that manages Intel AMT hosts directly over TLS: WS-MAN on port 16993 and KVM, Serial-over-LAN and IDE-R redirection on port 16995. It registers 24 tools: 10 read-only (status, screenshot, inventory, logs, settings, WS-MAN get, devices, identities, captures, the served skills) and 14 that change something and need `confirmed=true`. There is no MeshCommander, web relay or browser in the path.
 
 There are two ways to run it.
 
@@ -561,7 +561,7 @@ The image pins the base image by tag (`python:3.12.7-slim-bookworm`), not by dig
 
 | Section | Proven by | Update it when |
 |---|---|---|
-| 1. What you install | `amt_server.py` (`register_tools`, `main`), `amt_tools.py`, `amt_write.py`, `amt_fleet.py`, `amt_identity.py`, `amt_captures.py`, `amt_mirror.py`, `amt_serial.py` | A tool is added, removed or changes its read/write class (recount: 9 read, 14 write) |
+| 1. What you install | `amt_server.py` (`register_tools`, `main`), `amt_tools.py`, `amt_write.py`, `amt_fleet.py`, `amt_identity.py`, `amt_captures.py`, `amt_skills.py` (and the `skills/` folder), `amt_mirror.py`, `amt_serial.py` | A tool is added, removed or changes its read/write class (recount: 10 read, 14 write) |
 | 2. Prerequisites | `pyproject.toml`, `Dockerfile`, `amt_tools.py` (`OCR_BACKENDS`), `amt_mirror.py` | A dependency, a pin, the Python floor or an OCR backend changes; a module is added to or removed from `pyproject.toml` |
 | 3. AMT host and TLS pin | `amt_wsman.py` (`_PinnedHTTPSConnection`), `amt_redir.py` (`pinned`), `amt_kvm.py`, `amt_fleet.py`, `amt_registry.py`, `amt_tools.py` (`status`) | Pin handling, the account name, a redirection port or the registry fields change |
 | 4. Vault entries | `amt_vault.py`, `amt_tools.py`, `amt_write.py`, `amt_identity.py`, `amt_gate.py` | A new entry name pattern is read, or the CLI contract changes |

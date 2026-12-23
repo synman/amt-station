@@ -23,7 +23,7 @@ from pathlib import Path
 
 DEFAULT_URL = "https://amt.example.net/mcp"
 APP_NAME = "amt-mcp"
-EXPECTED_TOOLS = 23
+EXPECTED_TOOLS = 24
 GATED_TOOL = "amt_status"
 REFUSAL = "requires the admin bearer token header"
 VERSION_FILE = Path(__file__).resolve().parent.parent / "amt_server.py"

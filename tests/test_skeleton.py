@@ -78,7 +78,7 @@ def test_build_server_is_bare_and_mcp_carries_exactly_the_read_composite_and_wri
                      "amt_power", "amt_set_next_boot", "amt_console_input", "amt_sol", "amt_ider",
                      "amt_images", "amt_configure", "amt_wsman_invoke", "amt_mirror_link",
                      "amt_serial_link", "amt_devices", "amt_device_manage", "amt_identities",
-                     "amt_identity_manage", "amt_captures"}
+                     "amt_identity_manage", "amt_captures"} | set(amt_parity.SERVER_ONLY_TOOLS)
 
 
 def test_server_is_stateless_and_instructions_fit():
@@ -243,7 +243,7 @@ def test_parity_manifest_census_and_status():
     # Mapped counts are reconciled and pinned in tests/test_parity.py.
     assert all(v["mapped"] + v["exception"] == v["total"] for v in amt_parity.COVERAGE.values())
     registered = {t.name for t in asyncio.run(amt_server.mcp.list_tools())}
-    assert registered == {r["name"] for r in rows if r["status"] == amt_parity.IMPLEMENTED}
+    assert registered == {r["name"] for r in rows if r["status"] == amt_parity.IMPLEMENTED} | set(amt_parity.SERVER_ONLY_TOOLS)
 
 
 # --- gate covers resources and prompts, not just tools (review finding 1) --------------

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """amt-mcp - Intel AMT / MeshCommander-parity MCP server (streamable HTTP, bearer-gated).
 
-Registers 23 tools: nine READ tools (status, screenshot, inventory, logs, settings, wsman_get from
+Registers 24 tools: ten READ tools (status, screenshot, inventory, logs, settings, wsman_get from
 ``amt_tools``; devices from ``amt_fleet``; identities from ``amt_identity``; captures from
-``amt_captures``) and fourteen WRITE tools (power, set_next_boot, console_input, sol, ider, images,
+``amt_captures``; get_skill from ``amt_skills``) and fourteen WRITE tools (power, set_next_boot, console_input, sol, ider, images,
 configure, wsman_invoke from ``amt_write``; remote_logon / remote_logoff from ``amt_tools``;
 device_manage, identity_manage; the viewers mirror_link and serial_link). ``build_server`` returns a
 bare gated server; ``register_tools`` adds the tools, so tests can build either. What the
@@ -30,7 +30,11 @@ import argparse
 import os
 import sys
 
+from typing import Annotated
+
+from mcp.extensions.skills.server import Skills
 from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import Field
 
 import amt_captures
 import amt_fleet
@@ -39,6 +43,7 @@ import amt_identity
 import amt_upload
 import amt_mirror
 import amt_serial
+import amt_skills
 import amt_tools
 import amt_write
 from amt_gate import (
@@ -54,7 +59,7 @@ from amt_gate import (
 # This app's version-of-record, semver, bumped by hand with every change to a serving module
 # (hooks/version_bump_gate.py enforces the bump). build_server passes it as MCPServer(version=...),
 # which is what initialize reports. Never derive it from a library or package metadata.
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -73,7 +78,9 @@ INSTRUCTIONS = (
     "console (an xterm page the operator watches or types into; amt_sol shares its session). "
     "AMT allows one KVM session per host; an IDE-R mount runs "
     "alongside KVM (verified live). Credentials are read from the vault "
-    "in-process and are never a tool argument or a returned value."
+    "in-process and are never a tool argument or a returned value. This server serves the skills "
+    "`drive-console` and `power-and-boot`: read one with amt_get_skill(name) or skill://<name>/SKILL.md "
+    "before the work it covers."
 )
 
 
@@ -81,11 +88,31 @@ def build_server() -> GatedMCPServer:
     """Construct a fresh gated MCPServer with no tools registered."""
     # subscriptions=False: no subscriptions/listen, a long-lived anonymous stream 1.x never had.
     return GatedMCPServer("amt-mcp", instructions=INSTRUCTIONS, version=__version__,
-                          subscriptions=False)
+                          subscriptions=False, extensions=[Skills(amt_skills.SKILLS_DIR)])
+
+
+async def amt_get_skill(
+    name: Annotated[str, Field(description=(
+        "Skill name: drive-console or power-and-boot. Empty lists the served skills with a description "
+        "each. Any other name is refused, and no file is opened for it."))] = "",
+) -> dict:
+    """Read the skills this server serves: the list with a description each, or one skill's whole text.
+
+    WHEN to use: before you drive a host's console, or change its power or next boot, or when a skill
+    did not load in the client. Read-only: it reads a file of this server and touches no device, no
+    vault and no network.
+
+    Sibling disambiguation: ``amt_get_skill`` reads the served instructions; every other tool acts on a host.
+
+    Returns: with no ``name``, ``{skills: {name: description}}``. With a served ``name``,
+    ``{name, text}`` where ``text`` is the skill's whole file. Any other name is a tool error
+    (``unknown_skill``) and nothing is read.
+    """
+    return amt_skills.get_skill(name)
 
 
 def register_tools(server: GatedMCPServer) -> GatedMCPServer:
-    """Register the nine read tools (read-only, titled, no ``confirmed``) and the fourteen
+    """Register the ten read tools (read-only, titled, no ``confirmed``) and the fourteen
     write tools (eight in ``amt_write``, the two composite logon tools, the two viewers and the two
     management tools; ``readOnlyHint`` False, each with a ``confirmed`` guard) on ``server``. Being on ``GatedMCPServer`` they are bearer-gated
     automatically."""
@@ -105,6 +132,11 @@ def register_tools(server: GatedMCPServer) -> GatedMCPServer:
             annotations={"title": title, "readOnlyHint": False, "idempotentHint": False,
                          "openWorldHint": True, **hints},
         )(fn)
+    server.tool(
+        name="amt_get_skill",
+        annotations={"title": "AMT Get Skill", "readOnlyHint": True, "destructiveHint": False,
+                     "idempotentHint": True, "openWorldHint": False},
+    )(amt_get_skill)
     amt_handoff.register(server)
     amt_upload.register(server)
     return server

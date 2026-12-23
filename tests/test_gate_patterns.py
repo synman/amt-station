@@ -246,8 +246,8 @@ def test_the_dockerfile_pins_the_base_image_and_every_pip_package():
         specs = re.findall(r'"([^"]+)"', line)
         assert specs, f"unquoted pip install: {line}"
         for spec in specs:
-            m = re.fullmatch(r"[A-Za-z0-9_.-]+==\$\{(\w+)\}", spec)
-            assert m and re.fullmatch(r"\d+(\.\d+)+", args.get(m.group(1), "")), f"unpinned: {spec}"
+            m = re.fullmatch(r"[A-Za-z0-9_.-]+(\[[a-z]+\])?==\$\{(\w+)\}", spec)
+            assert m and re.fullmatch(r"\d+(\.\d+)+", args.get(m.group(2), "")), f"unpinned: {spec}"
 
 
 def test_the_dockerfile_copies_every_server_module():

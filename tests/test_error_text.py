@@ -167,7 +167,7 @@ def _fill(schema):
 
 def test_every_live_tool_reports_a_planted_value_error_text(stdio):
     live = srv.mcp._tool_manager.list_tools()  # the internal Tool objects carry the function
-    assert len(live) == 23
+    assert len(live) == 24
     server = srv.build_server()
     for tool in live:
         server.add_tool(_planted(tool.fn), name=tool.name, annotations=tool.annotations)

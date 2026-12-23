@@ -89,6 +89,11 @@ ROUTES: list[dict] = [
      "meshcommander": ["Serial-over-LAN terminal"]},
 ]
 
+# Tools of this server that have no MeshCommander counterpart, so they are not parity rows (TOOLS stays
+# the MeshCommander census). The live tool set must equal the implemented rows plus these, and a name must
+# not be in both. tests/test_parity.py, tests/test_skeleton.py and tests/test_conformity.py hold that.
+SERVER_ONLY_TOOLS = ("amt_get_skill",)
+
 CENSUS = {
     "read": 9,
     "write": 10,

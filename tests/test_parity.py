@@ -188,7 +188,7 @@ def test_only_the_files_page_is_a_documented_exception():
 
 def test_every_surface_item_holds_against_the_implementation():
     live, manifest = _live_tools(), _implemented_manifest()
-    assert live == manifest
+    assert live == manifest | set(amt_parity.SERVER_ONLY_TOOLS)
     problems = [p for items in amt_parity.SURFACES.values() for i in items
                 for p in item_problems(i, live, manifest)]
     assert not problems, "\n".join(problems)
@@ -228,6 +228,13 @@ def test_no_row_is_planned_and_the_mirror_rows_are_built():
     built |= {i["name"] for i in amt_parity.MIRROR_SURFACES if i["status"] == amt_parity.IMPLEMENTED}
     assert MIRROR <= built
     assert "amt_mirror_link" in _live_tools()
+
+
+def test_server_only_tools_are_not_parity_rows_and_do_not_overlap_them():
+    rows = {r["name"] for r in amt_parity.TOOLS}
+    assert len(amt_parity.SERVER_ONLY_TOOLS) == len(set(amt_parity.SERVER_ONLY_TOOLS))
+    assert not rows & set(amt_parity.SERVER_ONLY_TOOLS)
+    assert len(rows) == 23
 
 
 def test_parity_is_complete():
