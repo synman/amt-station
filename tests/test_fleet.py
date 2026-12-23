@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import os
+import threading
 
 import pytest
 
@@ -169,3 +171,56 @@ def test_the_writer_holds_the_lock_another_writer_takes(devfile):
     lock.close()
     t.join(5)
     assert done and _file(devfile)["my-server-1"].kvm_port == 16996
+
+
+# -- reloads while other threads read --------------------------------------------------------
+
+def _write_devices(path, devices, mtime_ns):
+    tmp = path.parent / ".t.json"
+    tmp.write_text(amt_registry.devices_to_json(devices))
+    os.utime(tmp, ns=(mtime_ns, mtime_ns))
+    os.replace(tmp, path)
+
+
+def test_a_reload_swaps_the_registry_and_never_edits_the_one_a_reader_holds(devfile):
+    amt_registry.get_device("my-server-1")
+    held = amt_registry.DEVICES
+    before = dict(held)
+    lab = dataclasses.replace(ULTRA, key="lab", amt_ip="198.51.100.200")
+    _write_devices(devfile, {"lab": lab}, 2_000_000_000_000_000_000)
+    assert set(amt_registry.all_devices()) == {"lab"}
+    assert held == before, "a reader between its refresh and its lookup would see a half filled registry"
+
+
+def test_a_slow_reload_of_the_old_file_never_outlives_a_newer_one(devfile, monkeypatch):
+    """Two threads reload at once: the one holding the older text finishes its swap last, and
+    writes the loaded mtime before the newer one does."""
+    lab = dataclasses.replace(ULTRA, key="lab", amt_ip="198.51.100.200")
+    parse, first_in, let_go = amt_registry.devices_from_json, threading.Event(), threading.Event()
+
+    class Loaded(dict):
+        def update(self, *args, **kwargs):
+            if kwargs["mtime"] == 2_000_000_000_000_000_000:
+                let_go.set()            # the newer reload has swapped; let the older one finish now
+                old.join(0.5)
+            super().update(*args, **kwargs)
+
+    def slow_first(text):
+        out = parse(text)
+        if not first_in.is_set():
+            first_in.set()
+            let_go.wait(1)
+        return out
+
+    monkeypatch.setattr(amt_registry, "_LOADED", Loaded(amt_registry._LOADED))
+    monkeypatch.setattr(amt_registry, "devices_from_json", slow_first)
+    old = threading.Thread(target=amt_registry.all_devices)
+    old.start()
+    assert first_in.wait(5)
+    _write_devices(devfile, {"my-server-1": ULTRA, "lab": lab}, 2_000_000_000_000_000_000)
+    new = threading.Thread(target=amt_registry.all_devices)
+    new.start()
+    old.join(5)
+    new.join(5)
+    assert not old.is_alive() and not new.is_alive()
+    assert set(amt_registry.all_devices()) == {"my-server-1", "lab"}, "the older text stuck"

@@ -13,6 +13,7 @@ import ipaddress
 import json
 import os
 import re
+import threading
 from dataclasses import asdict, dataclass
 
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -65,6 +66,7 @@ DEVICES: dict[str, Device] = {
 
 
 _LOADED: dict[str, object] = {"path": None, "mtime": None}
+_RELOAD = threading.Lock()
 
 
 def devices_from_json(text: str) -> dict[str, Device]:
@@ -87,23 +89,36 @@ def devices_to_json(devices: dict[str, Device]) -> str:
         indent=2) + "\n"
 
 
+def _stale_mtime(path: str) -> int | None:
+    """The devices file's mtime when it still has to be loaded, None when it is the loaded one."""
+    mtime = os.stat(path).st_mtime_ns
+    return None if _LOADED["path"] == path and _LOADED["mtime"] == mtime else mtime
+
+
 def _refresh() -> None:
     """Load the devices file when it is configured and changed. Fails closed: an unreadable or
-    malformed file raises, it never falls back to the built-in registry."""
+    malformed file raises, it never falls back to the built-in registry.
+
+    Readers take no lock, so the new registry is built aside and swapped in with one assignment:
+    DEVICES is never edited in place. ``_LOADED`` is set after the swap, so whoever sees the new
+    mtime sees the new registry. Reloads run one at a time, or a slow one could put an older file back."""
+    global DEVICES
     path = os.environ.get(DEVICES_FILE_ENV)
     if not path:
         return
     try:
-        mtime = os.stat(path).st_mtime_ns
-        if _LOADED["path"] == path and _LOADED["mtime"] == mtime:
+        if _stale_mtime(path) is None:
             return
-        with open(path, encoding="utf-8") as fh:
-            devices = devices_from_json(fh.read())
+        with _RELOAD:
+            mtime = _stale_mtime(path)
+            if mtime is None:
+                return
+            with open(path, encoding="utf-8") as fh:
+                devices = devices_from_json(fh.read())
+            DEVICES = devices
+            _LOADED.update(path=path, mtime=mtime)
     except (OSError, ValueError) as ex:
         raise RuntimeError(f"devices_file_unusable:{type(ex).__name__}") from None
-    DEVICES.clear()
-    DEVICES.update(devices)
-    _LOADED.update(path=path, mtime=mtime)
 
 
 def all_devices() -> dict[str, Device]:

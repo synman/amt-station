@@ -55,7 +55,7 @@ from amt_gate import (
 # (hooks/version_bump_gate.py enforces the bump). FastMCP
 # takes no version= kwarg; the lowlevel Server's version is what initialize reports, so
 # build_server sets it. Never derive it from a library or package metadata.
-__version__ = "1.0.1"
+__version__ = "1.0.2"
 
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
