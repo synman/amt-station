@@ -33,14 +33,14 @@ Refused, nothing typed (raised before the session opens or before the first step
 - `secret_step_refused_for_boot_screen:<labels>`: a `secret` step was asked for a boot or firmware screen. Use no `secret` step there.
 - `expect_unknown_label`, `expect_needs_a_non_empty_list_of_screen_labels`, `too_many_actions`, `console_input_needs_actions`, `action_<i>_...`, `total_wait_over_30_seconds`: the input is wrong. Fix the list and call again.
 - `confirmation_required: ...`: `confirmed` was not `true`.
-- `open_no_frame`, `redir_open_timeout`, `redir_start_status_<N>`: the session did not open, so nothing was typed. Read `amt_status` for the power state, wait, then retry once.
+- `open_no_frame`, `redir_open_timeout`, `redir_start_status_<N>`, `grab_no_frame`, `redir_socket_closed_by_amt`: the session did not open or gave no first frame, so nothing was typed. Read `amt_status` for the power state, wait, then retry once.
 
 Sent or possibly sent, screenshot first:
 - `console_input_failed:step_<i>:<kind>`: the engine failed on step `i`. Steps before `i` were typed. Take a screenshot and decide the next step from what shows. Never repeat the whole list.
-- `grab_no_frame` and `redir_socket_closed_by_amt` from `amt_console_input`: they can come before the first step or from the final screenshot after every step was typed. Take a screenshot and read the screen before any retry.
+- A result with `screenshot` null and `screenshot_error`: every step was sent and only the final frame was lost. Take a screenshot. Never resend the list.
 - Any other error text from `amt_console_input` that names no word above: it can come after steps. Take a screenshot first.
 
-From `amt_screenshot` only, the same words (`open_no_frame`, `grab_no_frame`, `redir_socket_closed_by_amt`) typed nothing, so one retry is fine after a wait.
+From `amt_screenshot` the same words (`open_no_frame`, `grab_no_frame`, `redir_socket_closed_by_amt`) also typed nothing, so one retry is fine after a wait.
 
 Other:
 - `logon_type_failed` (from `amt_remote_logon`, not this tool): a credential could not be typed. Stop and report to the operator.

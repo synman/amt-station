@@ -557,13 +557,14 @@ def console_input(actions: list[Any], device: str = DEFAULT_DEVICE, confirmed: b
         for i, step in enumerate(steps):
             try:
                 _run_step(session, step, width, height, credential)
-            except amt_kvm.AmtError:
+            except (amt_kvm.AmtError, OSError):   # OSError: the socket dropped mid-step
                 # The engine names the offending character; typed text is not echoed anywhere.
                 raise amt_kvm.AmtError(f"console_input_failed:step_{i}:{step[0]}") from None
             _pause(INPUT_PAUSE_SECONDS)
-        return {"device": dev.key, "steps_run": len(steps), "kinds": [{"key_char": "key", "cad": "macro"}.get(s[0], s[0]) for s in steps],
-                **({"screen_label": seen} if seen else {}),
-                "screenshot": amt_tools._result_frame(session, dev, out_dir)}
+        out = {"device": dev.key, "steps_run": len(steps), "kinds": [{"key_char": "key", "cad": "macro"}.get(s[0], s[0]) for s in steps],
+               **({"screen_label": seen} if seen else {})}
+        # Every step was sent, so a lost final frame must not read as a failed call: a caller would resend.
+        return amt_tools._attach_screenshot(out, session, dev, out_dir)
     finally:
         session.close()
 

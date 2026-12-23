@@ -310,3 +310,36 @@ def test_build_http_app_refuses_when_env_marks_stdio(monkeypatch):
     monkeypatch.setenv(amt_gate.TRANSPORT_ENV, "stdio")
     with pytest.raises(RuntimeError, match="stdio"):
         amt_server.build_http_app(amt_server.build_server())
+
+
+@pytest.mark.parametrize("declared", [True, False])
+def test_an_unauthenticated_oversize_body_is_refused_without_being_read_through(declared):
+    """A caller with no bearer must not make the server hold a body of any size it likes."""
+    import asyncio
+
+    cap, chunk, total = 4 * 1024 * 1024, 1 << 16, 16 * 1024 * 1024
+    read, sent = [0], []
+
+    async def receive():
+        read[0] += chunk
+        return {"type": "http.request", "body": b" " * chunk, "more_body": read[0] < total}
+
+    async def send(message):
+        sent.append(message)
+
+    headers = [(b"host", b"127.0.0.1:8765"), (b"content-type", b"application/json"),
+               (b"accept", b"application/json, text/event-stream")]
+    if declared:
+        headers.append((b"content-length", str(total).encode()))
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+             "scheme": "http", "path": "/mcp", "raw_path": b"/mcp", "root_path": "", "query_string": b"",
+             "headers": headers, "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 8765)}
+    app = amt_server.build_http_app(amt_server.build_server())
+
+    async def run():
+        async with app.app.router.lifespan_context(app.app):
+            await asyncio.wait_for(app(scope, receive, send), 20)
+
+    asyncio.run(run())
+    assert sent[0]["status"] == 413
+    assert read[0] <= (0 if declared else cap + chunk)

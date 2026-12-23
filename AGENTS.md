@@ -2,8 +2,6 @@
 
 > Guidance for coding agents working in this repository.
 
-Intel AMT MCP server (MeshCommander parity). Streamable-HTTP, stateless, behind the fleet
-admin-token bearer gate; direct TLS to AMT (16993 WS-MAN, 16995 KVM). No MeshCommander, no
 Intel AMT MCP server (MeshCommander parity) plus a separate web console. Streamable-HTTP, stateless, behind the shared admin-token bearer gate; direct TLS to AMT (16993 WS-MAN, 16995 KVM). 24 tools (10 read, 14 write; the count is pinned in `tests/test_conformity.py`). See `README.md` for the tool map and `docs/mcp-guide.md` / `docs/console-guide.md` for the deep dives. A change to a tool, a route, an env var or a deploy step updates the matching guide in `docs/` in the same commit.
 
 ## Hard constraints

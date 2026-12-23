@@ -646,6 +646,31 @@ def test_modifiers_are_released_when_a_key_fails_and_the_session_closes(wire):
     assert FakeKvm.instances[0].closed is True
 
 
+def test_a_dropped_socket_names_the_step_it_stopped_on(wire):
+    FakeKvm.type_error = BrokenPipeError("socket-detail")
+    with pytest.raises(amt_kvm.AmtError) as ex:
+        amt_write.console_input([{"kind": "key", "key": "enter"}, {"kind": "text", "text": "abc"}], confirmed=True)
+    assert str(ex.value) == "console_input_failed:step_1:text"
+    assert FakeKvm.instances[0].closed is True
+
+
+@pytest.mark.parametrize("lost", [amt_kvm.AmtError("grab_no_frame"), OSError("redir_socket_closed_by_amt")])
+def test_a_lost_final_frame_still_reports_every_step_as_sent(wire, monkeypatch, lost):
+    grabs = []
+
+    def grab(self, **kw):
+        grabs.append(1)
+        if len(grabs) > 1:
+            raise lost
+        return (*FakeKvm.size, 2, True, 100)
+
+    monkeypatch.setattr(FakeKvm, "grab_stable", grab)
+    res = amt_write.console_input([{"kind": "text", "text": "abc"}, {"kind": "key", "key": "enter"}], confirmed=True)
+    assert res["steps_run"] == 2 and res["kinds"] == ["text", "key"] and len(grabs) == 2
+    assert res["screenshot"] is None and res["screenshot_error"] == type(lost).__name__
+    assert FakeKvm.instances[0].closed is True
+
+
 def test_an_engine_text_error_never_echoes_the_typed_character(wire):
     FakeKvm.type_error = amt_kvm.AmtError("non_ascii_char_0xe9")
     with pytest.raises(amt_kvm.AmtError) as ex:
