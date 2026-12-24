@@ -370,3 +370,11 @@ def test_every_module_logs_under_the_name_one_switch_line_moves():
         if path.name in data_only | engine | {"amt_log_switch.py"}:
             continue
         assert f'logging.getLogger("amt_mcp.{path.stem.removeprefix("amt_")}")' in text, path.name
+
+
+def test_a_viewer_answer_with_no_status_number_is_a_line_and_never_an_error(caplog):
+    """http.server's own default code is "-". A log line that raised here would cost the viewer its answer."""
+    handler = amt_mirror._Handler.__new__(amt_mirror._Handler)
+    with caplog.at_level(logging.INFO, logger="amt_mcp"):
+        handler.log_request()
+    assert [r.getMessage() for r in caplog.records] == ["viewer request answered kind=none method=- status=0"]

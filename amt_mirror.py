@@ -797,11 +797,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def log_request(self, code="-", size="-") -> None:
         """One line for each answer, by viewer kind and status: a served one at DEBUG, since frames are many a second. The path is never logged."""
-        code = int(code)
+        code = int(code) if isinstance(code, int) else 0        # http.server's own default is "-": a log line never fails the answer
         path = getattr(self, "path", None) or ""       # a request refused before it was parsed has no path or command yet
         kind = {"m": "mirror", "s": "serial"}.get(path.split("/")[1] if path.startswith("/") else "", "none")
-        level = logging.WARNING if code >= 500 else logging.INFO if code >= 400 else logging.DEBUG
-        log.log(level, "viewer request %s kind=%s method=%s status=%d", "refused" if code >= 400 else "served", kind,
+        level = logging.WARNING if code >= 500 else logging.INFO if code >= 400 or not code else logging.DEBUG
+        log.log(level, "viewer request %s kind=%s method=%s status=%d", "refused" if code >= 400 else "served" if code else "answered", kind,
                 getattr(self, "command", None) or "-", code)
 
     def end_headers(self) -> None:
