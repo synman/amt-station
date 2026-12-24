@@ -19,7 +19,7 @@ import amt_wsman
 import amt_wsman_write as ww
 import amt_write
 import mcp_client
-from console_fakes import Authenticator, Console, check_mockups, enroll_first_passkey
+from console_fakes import Authenticator, Console, check_mockups, enroll_first_passkey, hold_force
 from test_console_fleet import KEY, STATUS, device, tool_error, fc, me, settle, calls  # noqa: F401 - fixtures
 from test_console_fleet_browser import open_page, text
 
@@ -230,14 +230,6 @@ def sheet(pg):
 
 def confirm_plain(pg):
     pg.click(".sheet.open [data-confirm]")
-
-
-def hold_force(pg):
-    pg.wait_for_timeout(400)
-    k = pg.query_selector(".sheet.open .force-control[data-hold]")
-    b = k.bounding_box()
-    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
-    pg.mouse.down(); pg.wait_for_timeout(1400); pg.mouse.up(); pg.wait_for_timeout(150)
 
 
 def editor(pg):
