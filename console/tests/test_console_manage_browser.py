@@ -11,11 +11,11 @@ import time
 import pytest
 
 import amt_upload
-from console_fakes import check_mockups
+from console_fakes import check_mockups, hold_force
 from test_console_fleet import KEY
 from test_console_fleet_browser import calls, open_page, text
 from test_console_manage import ADDR, ADDR_LAB, ADDR_MOVED, LEAF_A, LEAF_B, LEAF_C, SENTINEL, mg, real  # noqa: F401 - fixtures
-from test_console_media import confirm_plain, hold_force, sheet_kind, until
+from test_console_media import confirm_plain, sheet_kind, until
 
 sync_api = pytest.importorskip("playwright.sync_api", reason="playwright is not installed: the browser immutables are NOT checked")
 
