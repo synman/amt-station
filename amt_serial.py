@@ -561,14 +561,15 @@ def console_logon(dev: amt_registry.Device, amt_password: str, user: str, passwo
             return {**base, "aborted": True, "reason": "password_prompt_not_identified",
                     "typed_nothing": False, "account_typed": True, "password_typed": False,
                     "console_prompt": con.prompt()}
-        con.send(password + "\r")
-        password = ""
-        for _ in range(SERIAL_SUBMIT_READS):
-            con.read()
-            frags = con.frags()
-            if (amt_tools.console_login_incorrect(frags)
-                    or amt_tools.console_prompt(frags) in (amt_tools.PROMPT_COMMAND, amt_tools.PROMPT_LOGIN)):
-                break
+        with amt_tools._sent("logon"):
+            con.send(password + "\r")
+            password = ""
+            for _ in range(SERIAL_SUBMIT_READS):
+                con.read()
+                frags = con.frags()
+                if (amt_tools.console_login_incorrect(frags)
+                        or amt_tools.console_prompt(frags) in (amt_tools.PROMPT_COMMAND, amt_tools.PROMPT_LOGIN)):
+                    break
         frags = con.frags()
         prompt, incorrect = amt_tools.console_prompt(frags), amt_tools.console_login_incorrect(frags)
         logged_in = False if incorrect or prompt == amt_tools.PROMPT_LOGIN else (
@@ -591,11 +592,12 @@ def console_logoff(dev: amt_registry.Device, amt_password: str) -> dict[str, Any
         if prompt != amt_tools.PROMPT_COMMAND:
             return {**base, "aborted": True, "reason": "console_not_at_shell_prompt",
                     "typed_nothing": True, "console_prompt": prompt}
-        con.send("exit\r")
-        for _ in range(SERIAL_PROMPT_READS):
-            con.read()
-            if con.prompt() == amt_tools.PROMPT_LOGIN:
-                break
+        with amt_tools._sent("logoff"):
+            con.send("exit\r")
+            for _ in range(SERIAL_PROMPT_READS):
+                con.read()
+                if con.prompt() == amt_tools.PROMPT_LOGIN:
+                    break
         prompt = con.prompt()
         return {**base, "aborted": False, "logoff_submitted": True, "console_prompt": prompt,
                 "logged_off": True if prompt == amt_tools.PROMPT_LOGIN else (

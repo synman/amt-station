@@ -454,7 +454,7 @@ Sequence (`amt_write.set_next_boot`):
 3. Put `AMT_BootSettingData`: the device's current scalar fields minus the read-only and secret ones (`BOOT_READ_ONLY`), with **every** boot-option field forced to its safe default and then only this call's target flags and options applied. Nothing from an earlier request carries over.
 4. `CIM_BootService.SetBootConfigRole(1)`, the step that activates the request (a bare Put is ignored). Not sent for `clear`.
 5. For `pxe`, `hard_disk` and `diagnostic` only, `ChangeBootOrder` with the named boot source. IDE-R and firmware-setup boots name no source (`UseIDER` / `IDERBootDevice` / `BIOSSetup` pick them).
-6. Get again and compare. A difference raises `boot_readback_mismatch:<fields>:completed=<steps>`.
+6. Get again and compare. A difference raises `boot_readback_mismatch:<fields>:completed=<steps>`. A Get that fails raises `boot_readback_failed:completed=<steps>:<cause>`: the steps landed and only the check is missing.
 
 A failed step raises `boot_sequence_failed:completed=<steps>:<cause>`, naming what already happened. `clear` resets every option to its default and sets no boot source and no role; the exact disarm call is not proven live (tagged `TODO verify-live`).
 
@@ -837,6 +837,7 @@ Errors reach the client as `Error executing tool <name>: <message>` with `isErro
 | `ider_closed_by_amt`, `ider_start_refused`, `ider_unknown_proto`, `ider_illegal_buffer_size`, `ider_out_of_sequence` | IDE-R protocol failures. |
 | `console_input_failed:step_<i>:<kind>` | The engine failed or the connection dropped on step `i` (the offending character is not named). |
 | `logon_type_failed` | Typing the credential failed. |
+| `logon_sent_outcome_unknown:<Type>`, `logoff_sent_outcome_unknown:<Type>`, `sol_text_sent_outcome_unknown:<Type>` | The session was lost after the input went out (`amt_remote_logon`, `amt_remote_logoff`, `amt_sol` with text). Look at the console before any retry: a second logon can lock the account. |
 
 ### Write tools
 
@@ -844,7 +845,8 @@ Errors reach the client as `Error executing tool <name>: <message>` with `isErro
 |--------|---------|
 | `power_state_not_available: AMT does not offer <action> now; it offers ...` | `amt_power` refusal with nothing sent. |
 | `boot_target_not_allowed`, `unknown_boot_option`, `boot_option_needs_bool`, `boot_option_needs_int_<lo>_to_<hi>` | `amt_set_next_boot` input. |
-| `boot_sequence_failed:completed=<steps>:...` / `boot_readback_mismatch:<fields>` | A step failed / the flags read back differ. |
+| `boot_sequence_failed:completed=<steps>:...` / `boot_readback_mismatch:<fields>` / `boot_readback_failed:completed=<steps>:...` | A step failed / the flags read back differ / every step landed and the check afterwards failed. |
+| `configure_features_failed:completed=<steps>:...`, `configure_readback_failed:completed=<steps>:...` | `amt_configure`: a later step failed after an earlier one landed / the change landed and the check afterwards failed. |
 | `area_not_writable_by_this_tool:<area>`, `unknown_field:<area>:...`, `invalid_value:<area>.<field>:needs <kind>` | `amt_configure` input. |
 | `configure_readback_mismatch`, `configure_collateral_change`, `configure_instance_not_round_trippable` | `amt_configure` verification. Collateral change names the old values and says the requested fields were applied. |
 | `users_username_invalid_or_admin`, `users_user_exists`, `users_no_such_user`, `users_add_needs_access_permission_0_to_2_and_nonempty_realms_0_to_31` | `amt_configure area=users`. |

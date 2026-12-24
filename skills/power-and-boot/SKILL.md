@@ -56,12 +56,13 @@ A request left, and the device may or may not have acted. Read `amt_status` befo
 - `wsman_unparsable_response`, `wsman_no_body`, `wsman_empty_body:<class[.method]>`: a reply that was empty or unreadable. Unknown.
 - `wsman_return_value_missing:<class.method>`: the request was sent and its outcome is unknown.
 - `boot_sequence_failed:completed=<steps>:<cause>`: the steps named in `completed` already ran. Read the boot settings, then decide.
+- `boot_readback_failed:completed=<steps>:<cause>`: every step ran and the request may be armed. Only the check afterwards failed. Read the boot settings, and do not send it again blind.
 - `boot_readback_mismatch:<fields>`: every step ran, and the named flags read back different. Read the boot settings before you retry.
 - A power result with `applied` `"unknown"`: the device replied with no return value. The request was sent.
 
 ## Answered: the device refused
 
-The device answered, so the request did not run as asked. Read status before any retry.
+The device answered, so the request did not run as asked. That holds only when the word stands at the start of the error. After `completed=` it is the cause of a step that failed later. Read status before any retry.
 
 - `wsman_fault:<text>`: the device answered with a SOAP fault.
 - `wsman_http_<status>`: the device answered with an HTTP error that is not a SOAP fault.

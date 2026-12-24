@@ -1362,3 +1362,59 @@ def test_registered_as_write_tools_with_titles_guard_and_described_parameters():
     # Both are destructive: logon issues Delete to clear the field, logoff closes the session.
     assert tools["amt_remote_logoff"].annotations.destructive_hint is True
     assert tools["amt_remote_logon"].annotations.destructive_hint is True
+
+
+# --- a session lost after the input went out ----------------------------------------------------
+
+def _lose_the_session_after(monkeypatch, key_count, lost):
+    """Every frame grab fails once ``key_count`` Enter keys have been sent."""
+    grab = FakeKvm.grab_stable
+
+    def flaky(self, **kw):
+        if LOG.count(("named_key", "enter")) >= key_count:
+            raise lost
+        return grab(self, **kw)
+
+    monkeypatch.setattr(FakeKvm, "grab_stable", flaky)
+
+
+LOST = [amt_kvm.AmtError("grab_no_frame"), OSError("redir_socket_closed_by_amt")]
+
+
+@pytest.mark.parametrize("lost", LOST)
+@pytest.mark.parametrize("stages,enters", [(None, 1), (("login", "password", "shell"), 2)])
+def test_a_session_lost_after_the_password_went_out_says_it_was_sent(monkeypatch, stages, enters, lost):
+    if stages:
+        FakeKvm.frames = [TTY[s] for s in stages]
+    _lose_the_session_after(monkeypatch, enters, lost)
+    with pytest.raises(amt_kvm.AmtError) as ei:
+        amt_tools.remote_logon(confirmed=True)
+    assert str(ei.value) == f"logon_sent_outcome_unknown:{type(lost).__name__}"
+    assert FakeKvm.instances[0].typed[-1] == WIN_PW and FakeKvm.instances[0].closed is True
+
+
+@pytest.mark.parametrize("lost", LOST)
+@pytest.mark.parametrize("console", [False, True])
+def test_a_session_lost_after_the_logoff_went_out_says_it_was_sent(monkeypatch, console, lost):
+    FakeKvm.frames = [TTY["shell"]] if console else LOGOFF_OK
+    _lose_the_session_after(monkeypatch, 1, lost)
+    with pytest.raises(amt_kvm.AmtError) as ei:
+        amt_tools.remote_logoff(confirmed=True)
+    assert str(ei.value) == f"logoff_sent_outcome_unknown:{type(lost).__name__}"
+    assert FakeKvm.instances[0].closed is True
+
+
+@pytest.mark.parametrize("stages", [None, ("login", "password", "shell")])
+def test_a_socket_lost_while_the_password_is_typed_is_a_typing_failure(monkeypatch, stages):
+    if stages:
+        FakeKvm.frames = [TTY[s] for s in stages]
+    typed = FakeKvm.type_text
+
+    def flaky(self, text):
+        typed(self, text)
+        if text == WIN_PW:
+            raise OSError("redir_socket_closed_by_amt")
+
+    monkeypatch.setattr(FakeKvm, "type_text", flaky)
+    with pytest.raises(amt_kvm.AmtError, match="^logon_type_failed$"):
+        amt_tools.remote_logon(confirmed=True)

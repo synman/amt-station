@@ -96,7 +96,7 @@ The settings behind the arrows:
    the image uses 3.12.7) and `cryptography==46.0.3` (`console/requirements.txt`, kept equal to the
    root `Dockerfile`'s pin).
 7. **On the machine you run `deploy/amt_admin.py` from** (section 8): the repository checked out with
-   amt-mcp's own dependencies installed (`pip install 'mcp>=2.4,<3' pillow`, because `amt_admin.py`
+   amt-mcp's own dependencies installed (`pip install 'mcp[skills]>=2.4,<3' pillow`, because `amt_admin.py`
    imports `amt_fleet`, which imports the server modules), a vault-cli vault, and ssh access to
    the Docker host.
 

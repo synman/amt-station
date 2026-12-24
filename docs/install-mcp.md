@@ -27,7 +27,7 @@ Things the server never does: it takes no secret as a tool argument, returns non
 | Need | Detail | Where it comes from |
 |---|---|---|
 | Python | 3.10 or newer. The image uses 3.12.7; this guide was checked on 3.12 only | `pyproject.toml` (`requires-python`), `Dockerfile` |
-| `mcp` SDK | `mcp>=2.4,<3`. The image pins `mcp==2.4.0`. The floor is 2.4 because the bearer gate overrides `MCPServer.call_tool`, `read_resource` and `get_prompt`. `starlette`, `uvicorn` and `pydantic` arrive with it | `pyproject.toml`, `Dockerfile` |
+| `mcp` SDK | `mcp[skills]>=2.4,<3`. The image pins `mcp[skills]==2.4.0`. The `skills` extra brings PyYAML, without which the server does not start. The floor is 2.4 because the bearer gate overrides `MCPServer.call_tool`, `read_resource` and `get_prompt`. `starlette`, `uvicorn` and `pydantic` arrive with it | `pyproject.toml`, `Dockerfile` |
 | Pillow | `pillow>=10` (the image pins 12.1.1). JPEG encoding for the display mirror, and the OCR path | `pyproject.toml`, `Dockerfile` |
 | OCR backend | Needed by `amt_remote_logon` and `amt_remote_logoff`, which type a password only into a screen they positively identify by reading it. macOS: `pip install ocrmac` (Apple Vision). Linux and the image: the `tesseract` binary plus Pillow (`apt-get install tesseract-ocr`). `ocrmac` is tried first, then `tesseract`. With neither, both tools abort with `ocr_unavailable` and type nothing. No other tool needs OCR | `amt_tools.py` (`OCR_BACKENDS`), `Dockerfile` |
 | ffmpeg | Encodes mirror recordings to H.264 `.mp4` when a recording stops. Without it the raw `.mjpeg` and `.times` files are kept. The image installs it | `amt_mirror.py`, `Dockerfile` |
@@ -35,7 +35,7 @@ Things the server never does: it takes no secret as a tool argument, returns non
 | Docker route only | Docker Engine with the Compose plugin on the host that will run the container, and ssh access to that host from the machine where you run `deploy/amt_admin.py` | `deploy/compose.yaml`, `deploy/amt_admin.py` |
 | Network | The server must reach each AMT host on its WS-MAN port (16993) and redirection port (16995). Clients reach the server on 443 through a proxy (Docker route) | `amt_registry.py` |
 
-You can run from a checkout, or install the package: `pip install .` installs every `amt_*.py` module, the vendored xterm.js the serial page serves, and an `amt-mcp` command (the same as `python3 amt_server.py`). `tests/test_gate_patterns.py` keeps the package list equal to the modules on disk. The Docker image copies every module and `vendor/` explicitly.
+You can run from a checkout, or install the package: `pip install .` installs every `amt_*.py` module, the skill files it serves, the vendored xterm.js the serial page serves, and an `amt-mcp` command (the same as `python3 amt_server.py`). `tests/test_gate_patterns.py` keeps the package list equal to the modules on disk. The Docker image copies every module and `vendor/` explicitly.
 
 ## 3. Prepare each AMT host
 
@@ -137,7 +137,7 @@ The hash is of the token with surrounding whitespace removed, which is how the s
    ```bash
    cd amt-mcp
    python3 -m venv .venv && . .venv/bin/activate
-   pip install "mcp>=2.4,<3" "pillow>=10"
+   pip install "mcp[skills]>=2.4,<3" "pillow>=10"
    ```
 
    Add an OCR backend if you will use the logon tools (`pip install ocrmac` on macOS, or install the `tesseract` binary) and ffmpeg if you want `.mp4` recordings. Install vault-cli's own requirements into the same environment so `secrets.py` runs.

@@ -13,6 +13,7 @@ import urllib.request
 
 import pytest
 
+import amt_kvm
 import amt_mirror
 import amt_redir
 import amt_serial
@@ -675,3 +676,35 @@ def test_the_serial_tool_hands_its_event_loop_to_the_routes(fake):
         assert amt_mirror._TOOL_LOOP is asyncio.get_running_loop()
     amt_mirror._TOOL_LOOP = None
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("call,state,sent,word", [
+    (_logon, "login", SERIAL_PW + "\r", "logon"), (_logoff, "shell", "exit\r", "logoff")])
+def test_a_serial_session_lost_after_the_input_says_it_was_sent(serial_host, monkeypatch, call, state, sent, word):
+    out, term, sol = _start()
+    getty = Getty(sol, state=state)
+    _wait(lambda: term.total > 0)
+    read = amt_serial._SerialConsole.read
+
+    def flaky(self, *a, **k):
+        if sent in getty.inputs:
+            raise amt_kvm.AmtError("terminal_ended_during_read")
+        return read(self, *a, **k)
+
+    monkeypatch.setattr(amt_serial._SerialConsole, "read", flaky)
+    with pytest.raises(amt_kvm.AmtError, match=f"^{word}_sent_outcome_unknown:AmtError$"):
+        call()
+
+
+@pytest.mark.parametrize("lost,want", [
+    (BrokenPipeError("socket-detail"), "^sol_text_sent_outcome_unknown:BrokenPipeError$"),
+    (ValueError("terminal_not_live"), "^terminal_not_live$")])
+def test_sol_on_a_shared_terminal_says_what_was_sent(fake, monkeypatch, lost, want):
+    _start()
+
+    def send(self, data):
+        raise lost
+
+    monkeypatch.setattr(amt_serial.Terminal, "send", send)
+    with pytest.raises((amt_kvm.AmtError, ValueError), match=want):
+        amt_write.sol("reboot\r", confirmed=True)

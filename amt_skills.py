@@ -9,7 +9,10 @@ from pathlib import Path
 
 import yaml
 
-SKILLS_DIR = Path(__file__).resolve().parent / "skills"
+_HERE = Path(__file__).resolve().parent
+# An installed copy ships the folder under this app's own name: two servers in one venv must not share it.
+_INSTALLED = _HERE / "amt_skill_files"
+SKILLS_DIR = _INSTALLED if _INSTALLED.is_dir() else _HERE / "skills"
 SKILL_FILE = "SKILL.md"
 
 

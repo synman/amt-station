@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hmac
 import io
 import json
@@ -1513,6 +1514,16 @@ DESKTOP_BASIS = ("classifier: the console shows the Windows desktop (taskbar pre
 COMMAND_PROMPT_BASIS = "classifier: the Linux console's last line is a shell prompt (user@host:...$)"
 
 
+@contextlib.contextmanager
+def _sent(what: str):
+    """Around everything after input that acts on the host. A lost session here must say the input
+    was sent: a bare engine word reads as "nothing happened", and a second logon can lock the account."""
+    try:
+        yield
+    except (amt_kvm.AmtError, OSError) as ex:
+        raise amt_kvm.AmtError(f"{what}_sent_outcome_unknown:{type(ex).__name__}") from None
+
+
 def _already_logged_in(session, dev: amt_registry.Device, out_dir: Path, found: dict[str, Any],
                        basis: str = DESKTOP_BASIS) -> dict[str, Any]:
     """The no-op SUCCESS of a logon that finds the console already logged in (the Windows desktop,
@@ -1567,18 +1578,19 @@ def _console_logon(session, dev: amt_registry.Device, out_dir: Path, cls: dict[s
                         account_typed=True, password_typed=False, **_console_findings(cls))
     try:
         session.type_text(password)
-    except amt_kvm.AmtError:
+    except (amt_kvm.AmtError, OSError):
         raise amt_kvm.AmtError("logon_type_failed") from None
     password = ""
-    session.named_key("enter")
-    for _ in range(CONSOLE_SUBMIT_CHECKS):   # judge once a prompt is back or a failure is printed
-        _pause(CONSOLE_SUBMIT_SECONDS)
-        cls = _read_console(session, user)
+    with _sent("logon"):
+        session.named_key("enter")
+        for _ in range(CONSOLE_SUBMIT_CHECKS):   # judge once a prompt is back or a failure is printed
+            _pause(CONSOLE_SUBMIT_SECONDS)
+            cls = _read_console(session, user)
+            m = cls["markers"]
+            if m.get("login_incorrect") or m.get("console_prompt") in (PROMPT_COMMAND, PROMPT_LOGIN):
+                break
         m = cls["markers"]
-        if m.get("login_incorrect") or m.get("console_prompt") in (PROMPT_COMMAND, PROMPT_LOGIN):
-            break
-    m = cls["markers"]
-    out = _result_frame(session, dev, out_dir)
+        out = _result_frame(session, dev, out_dir)
     out.update(aborted=False, **_console_findings(cls), login_incorrect=bool(m.get("login_incorrect")))
     if m.get("login_incorrect") or m.get("console_prompt") == PROMPT_LOGIN:
         out["logged_in"] = False
@@ -1679,18 +1691,19 @@ def remote_logon(device: str = DEFAULT_DEVICE, confirmed: bool = False,
             return _aborted(session, dev, out_dir, problem, **found)
         try:
             session.type_text(host_password)
-        except amt_kvm.AmtError:
+        except (amt_kvm.AmtError, OSError):
             # The engine names the offending character's code point: that is password content.
             raise amt_kvm.AmtError("logon_type_failed") from None
         host_password = ""               # drop our reference; the vault holds the value
-        session.named_key("enter")
-        for _ in range(SUBMIT_CHECKS):       # judge only once the box is gone, or time is up
-            _pause(SUBMIT_SETTLE_SECONDS)
-            width, height = session.grab_stable()[:2]
-            changed = _changed_fraction(before, _snapshot(session), width, height, SIGNIN_REGION)
-            if changed is None or changed >= SIGNIN_GONE_FRACTION:
-                break
-        out = _result_frame(session, dev, out_dir)
+        with _sent("logon"):
+            session.named_key("enter")
+            for _ in range(SUBMIT_CHECKS):       # judge only once the box is gone, or time is up
+                _pause(SUBMIT_SETTLE_SECONDS)
+                width, height = session.grab_stable()[:2]
+                changed = _changed_fraction(before, _snapshot(session), width, height, SIGNIN_REGION)
+                if changed is None or changed >= SIGNIN_GONE_FRACTION:
+                    break
+            out = _result_frame(session, dev, out_dir)
         changed = _changed_fraction(before, _snapshot(session), out["width"], out["height"],
                                     SIGNIN_REGION)
         out["aborted"] = False
@@ -1712,15 +1725,16 @@ def _console_logoff(session, dev: amt_registry.Device, out_dir: Path,
     if cls["markers"].get("console_prompt") != PROMPT_COMMAND:
         return _aborted(session, dev, out_dir, "console_not_at_shell_prompt", **_console_findings(cls))
     key_combo(session, ("ctrl",), "u")
-    session.type_text("exit")
-    session.named_key("enter")
-    for _ in range(CONSOLE_PROMPT_CHECKS):
-        _pause(CONSOLE_SETTLE_SECONDS)
-        cls = _read_console(session, "")
-        if cls["markers"].get("console_prompt") == PROMPT_LOGIN:
-            break
-    prompt = cls["markers"].get("console_prompt")
-    out = _result_frame(session, dev, out_dir)
+    with _sent("logoff"):
+        session.type_text("exit")
+        session.named_key("enter")
+        for _ in range(CONSOLE_PROMPT_CHECKS):
+            _pause(CONSOLE_SETTLE_SECONDS)
+            cls = _read_console(session, "")
+            if cls["markers"].get("console_prompt") == PROMPT_LOGIN:
+                break
+        prompt = cls["markers"].get("console_prompt")
+        out = _result_frame(session, dev, out_dir)
     out.update(aborted=False, logoff_submitted=True, **_console_findings(cls))
     out["logged_off"] = True if prompt == PROMPT_LOGIN else (False if prompt == PROMPT_COMMAND else None)
     out["logged_off_basis"] = "classifier: the Linux console's last line after exit (a login prompt)"
@@ -1771,10 +1785,11 @@ def remote_logoff(device: str = DEFAULT_DEVICE, confirmed: bool = False,
         if shown is None or shown < RUN_DIALOG_MIN_FRACTION:
             session.named_key("escape")      # dismiss whatever Win+R did open (e.g. Start)
             return _aborted(session, dev, out_dir, "run_dialog_not_detected")
-        session.type_text("logoff")
-        session.named_key("enter")
-        _pause(LOGOFF_SETTLE_SECONDS)
-        out = _result_frame(session, dev, out_dir)
+        with _sent("logoff"):
+            session.type_text("logoff")
+            session.named_key("enter")
+            _pause(LOGOFF_SETTLE_SECONDS)
+            out = _result_frame(session, dev, out_dir)
         out["aborted"] = False
         out["logoff_submitted"] = True
         return out

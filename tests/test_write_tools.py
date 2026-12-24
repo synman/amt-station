@@ -1817,3 +1817,97 @@ def test_boot_target_not_allowed_is_read_through_the_wrapper_because_the_schema_
     with pytest.raises(ToolError, match=r"boot_target_not_allowed:'usb'"):
         amt_gate.wrap_tool_errors(amt_write.set_next_boot)("usb", confirmed=True)
     assert_nothing_sent(wire)
+
+
+# --- a write that landed, then a lost readback ----------------------------------------------------
+
+def _get_fails_after(monkeypatch, wire, cls, landed):
+    """Every read of ``cls`` faults once ``landed()`` is true: the write went in, the readback did not."""
+    real = amt_wsman.get
+
+    def flaky(name, **kw):
+        if name == cls and landed():
+            raise amt_wsman.WsmanFault("wsman_fault:gone")
+        return real(name, **kw)
+
+    monkeypatch.setattr(amt_wsman, "get", flaky)
+
+
+def test_a_lost_boot_readback_names_the_steps_that_landed(wire, monkeypatch):
+    _get_fails_after(monkeypatch, wire, BOOT_SET, lambda: ROLE in boot_steps(wire))
+    with pytest.raises(amt_wsman.WsmanError) as ex:
+        amt_write.set_next_boot("bios_setup", confirmed=True)
+    assert str(ex.value) == ("boot_readback_failed:completed=clear_boot_order,put,set_boot_config_role:"
+                             "wsman_fault:gone")
+
+
+def test_a_lost_configure_readback_says_the_put_landed(wire, monkeypatch):
+    wire.instances["AMT_GeneralSettings"] = general_instance()
+    puts = []
+    real = amt_write.ww.put
+    monkeypatch.setattr(amt_write.ww, "put", lambda *a, **k: (real(*a, **k), puts.append(1))[0])
+    _get_fails_after(monkeypatch, wire, "AMT_GeneralSettings", lambda: puts)
+    with pytest.raises(amt_wsman.WsmanError, match="^configure_readback_failed:completed=put:wsman_fault:gone$"):
+        amt_write.configure("network", {"HostName": "new-name"}, confirmed=True)
+
+
+def test_a_features_change_that_stops_half_way_names_what_landed(wire, monkeypatch):
+    done = []
+
+    def invoke(cls, method, *a, **k):
+        if cls == "CIM_KVMRedirectionSAP" and fail_kvm:
+            raise amt_wsman.WsmanFault("wsman_fault:refused")
+        done.append(cls)
+        return {"ReturnValue": "0"}
+
+    states = iter([{"ider_enabled": True, "sol_enabled": True, "kvm_enabled": True}] * 2)
+    monkeypatch.setattr(amt_write.ww, "invoke", invoke)
+    monkeypatch.setattr(amt_write, "_redirection_state", lambda *a: next(states))
+    change = {"ider_enabled": False, "kvm_enabled": False}
+    fail_kvm = True
+    with pytest.raises(amt_wsman.WsmanError, match="^configure_features_failed:completed=redirection:wsman_fault:refused$"):
+        amt_write.configure("features", change, confirmed=True)
+    states = iter([{"ider_enabled": True, "sol_enabled": True, "kvm_enabled": True}])
+    with pytest.raises(amt_wsman.WsmanFault, match="^wsman_fault:refused$"):      # nothing landed: the bare word stands
+        amt_write.configure("features", {"kvm_enabled": False}, confirmed=True)
+
+    def lost(*a, first=[True]):
+        if first.pop() if first else False:
+            return {"ider_enabled": True, "sol_enabled": True, "kvm_enabled": True}
+        raise amt_wsman.WsmanFault("wsman_fault:gone")
+
+    fail_kvm = False
+    monkeypatch.setattr(amt_write, "_redirection_state", lost)
+    with pytest.raises(amt_wsman.WsmanError, match="^configure_readback_failed:completed=redirection,kvm:wsman_fault:gone$"):
+        amt_write.configure("features", change, confirmed=True)
+
+
+@pytest.mark.parametrize("change,step,present", [
+    ({"action": "add", "username": "bob", "access_permission": 2, "realms": [3]}, "add", False),
+    ({"action": "remove", "username": "bob"}, "remove", True)])
+def test_a_lost_user_readback_says_the_change_landed(wire, monkeypatch, change, step, present):
+    users_world(wire, {"admin": 1})
+    reads = []
+
+    def entries(*a):
+        reads.append(1)
+        if len(reads) > 1:
+            raise amt_wsman.WsmanFault("wsman_fault:gone")
+        return [(1, {"DigestUsername": "bob"})] if present else []
+
+    monkeypatch.setattr(amt_write, "_user_entries", entries)
+    monkeypatch.setattr(amt_write.ww, "invoke", lambda *a, **k: {"ReturnValue": "0"})
+    monkeypatch.setattr(amt_write.amt_vault, "get_secret", lambda key: "placeholder")
+    with pytest.raises(amt_wsman.WsmanError, match=f"^configure_readback_failed:completed={step}:wsman_fault:gone$"):
+        amt_write.configure("users", change, confirmed=True)
+
+
+@pytest.mark.parametrize("text,want", [("reboot\r", "sol_text_sent_outcome_unknown:AmtError"), ("", "redir_socket_closed_by_amt")])
+def test_sol_says_the_text_was_sent_only_when_there_was_text(wire, monkeypatch, text, want):
+    def lost(self, *a):
+        raise amt_kvm.AmtError("redir_socket_closed_by_amt")
+
+    monkeypatch.setattr(FakeSol, "read_window", lost)
+    with pytest.raises(amt_kvm.AmtError) as ex:
+        amt_write.sol(text, confirmed=True)
+    assert str(ex.value) == want

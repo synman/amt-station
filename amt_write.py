@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -31,6 +32,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -71,6 +73,17 @@ def _target(device: str) -> tuple[amt_registry.Device, str]:
 def _wrap(step: str, completed: list[str], ex: Exception) -> WsmanError:
     """A sequence failure names the step and what already happened, never a value."""
     return WsmanError(f"{step}_failed:completed={','.join(completed) or 'none'}:{ex}")
+
+
+def _after(step: str, completed: list[str], call: Callable[[], Any]) -> Any:
+    """Run ``call`` once earlier writes have landed. A failure must say so: bare, it reads as
+    "the device refused" and a caller sends the whole change again."""
+    try:
+        return call()
+    except WsmanError as ex:
+        if not completed:
+            raise
+        raise _wrap(step, completed, ex) from None
 
 
 # --- amt_power --------------------------------------------------------------------------
@@ -331,7 +344,7 @@ def set_next_boot(target: str, options: dict[str, Any] | None = None, device: st
                 completed.append("change_boot_order")
     except WsmanError as ex:
         raise _wrap("boot_sequence", completed, ex) from None
-    after = amt_wsman.get(cls, device=device, password=pw)
+    after = _after("boot_readback", completed, lambda: amt_wsman.get(cls, device=device, password=pw))
     wanted = {k: _wire(v) for k, v in boot_desired(body, target, opts).items()}
     bad = sorted(k for k, v in wanted.items() if str(after.get(k, "")).lower() != v.lower())
     if bad:
@@ -593,7 +606,8 @@ def sol(text: str = "", read_seconds: float = 3.0, max_bytes: int = 4096,
         try:
             start = term.total
             if text:
-                term.send(text.encode("ascii"))
+                with amt_tools._sent("sol_text"):   # terminal_not_live passes through: nothing was sent
+                    term.send(text.encode("ascii"))
             data, truncated, error = term.collect(start, read_seconds, max_bytes)
         finally:
             term.in_flight.end()
@@ -604,9 +618,10 @@ def sol(text: str = "", read_seconds: float = 3.0, max_bytes: int = 4096,
     session = amt_redir.pinned(amt_redir.SolSession, dev, amt_vault.get_secret(dev.amt_vault_key))
     try:
         session.open_session()
-        if text:
-            session.send_text(text.encode("ascii"))
-        data, truncated = session.read_window(read_seconds, max_bytes)
+        with amt_tools._sent("sol_text") if text else contextlib.nullcontext():
+            if text:
+                session.send_text(text.encode("ascii"))
+            data, truncated = session.read_window(read_seconds, max_bytes)
     finally:
         session.close()
     return {"device": dev.key, "sent_chars": len(text), "window_seconds": read_seconds,
@@ -1155,7 +1170,8 @@ def _configure_put(area: str, changes: dict[str, Any], dev: amt_registry.Device,
     body.update(changes)                     # an existing field keeps the device's position
     ww.put(spec.cls, body, selectors=spec.selectors, device=dev.key, password=pw,
            secret_fields={"RFBPassword": f"{dev.amt_vault_key}-rfb"} if spec.rfb else None)
-    after = amt_wsman.get(spec.cls, selectors=spec.selectors, device=dev.key, password=pw)
+    after = _after("configure_readback", ["put"], lambda: amt_wsman.get(
+        spec.cls, selectors=spec.selectors, device=dev.key, password=pw))
     previous = {n: typed(current.get(n), n) for n in changes}
     bad = sorted(n for n, v in changes.items() if not _same(v, after.get(n)))
     if bad:
@@ -1180,6 +1196,7 @@ def _redirection_state(dev: amt_registry.Device, pw: str) -> dict[str, Any]:
 
 def _configure_features(changes: dict[str, Any], dev: amt_registry.Device, pw: str) -> dict[str, Any]:
     before = _redirection_state(dev, pw)
+    completed: list[str] = []
     if "ider_enabled" in changes or "sol_enabled" in changes:
         if before["ider_enabled"] is None or before["sol_enabled"] is None:
             raise WsmanError("configure_features_current_redirection_state_unknown")
@@ -1188,10 +1205,13 @@ def _configure_features(changes: dict[str, Any], dev: amt_registry.Device, pw: s
             code = next(c for c, pair in amt_tools.REDIRECTION_STATES.items() if pair == want)
             ww.invoke("AMT_RedirectionService", "RequestStateChange", {"RequestedState": code},
                       device=dev.key, password=pw)                  # TODO verify-live
+            completed.append("redirection")
     if "kvm_enabled" in changes and changes["kvm_enabled"] != before["kvm_enabled"]:
-        ww.invoke("CIM_KVMRedirectionSAP", "RequestStateChange",
-                  {"RequestedState": 2 if changes["kvm_enabled"] else 3}, device=dev.key, password=pw)
-    after = _redirection_state(dev, pw)
+        _after("configure_features", completed, lambda: ww.invoke(
+            "CIM_KVMRedirectionSAP", "RequestStateChange",
+            {"RequestedState": 2 if changes["kvm_enabled"] else 3}, device=dev.key, password=pw))
+        completed.append("kvm")
+    after = _after("configure_readback", completed, lambda: _redirection_state(dev, pw))
     bad = sorted(n for n, v in changes.items() if after[n] != v)
     if bad:
         raise WsmanError(f"configure_readback_mismatch:features:{','.join(bad)}:previous="
@@ -1223,7 +1243,8 @@ def _configure_users(changes: dict[str, Any], dev: amt_registry.Device, pw: str)
             raise ValueError(f"users_no_such_user:{name}")
         ww.invoke("AMT_AuthorizationService", "RemoveUserAclEntry", {"Handle": existing[0]},
                   device=dev.key, password=pw)                        # TODO verify-live
-        if any(e.get("DigestUsername") == name for _, e in _user_entries(dev, pw)):
+        if any(e.get("DigestUsername") == name for _, e in
+               _after("configure_readback", ["remove"], lambda: _user_entries(dev, pw))):
             raise WsmanError(f"configure_readback_mismatch:users:{name}:still_present")
         return {"class": "AMT_AuthorizationService", "previous": {"present": True}, "readback": {"present": False}}
     if existing:
@@ -1237,7 +1258,8 @@ def _configure_users(changes: dict[str, Any], dev: amt_registry.Device, pw: str)
               {"DigestUsername": name, "AccessPermission": changes["access_permission"],
                "Realms": changes["realms"]},
               device=dev.key, password=pw, secret_params={"DigestPassword": digest})   # TODO verify-live
-    if not any(e.get("DigestUsername") == name for _, e in _user_entries(dev, pw)):
+    if not any(e.get("DigestUsername") == name for _, e in
+               _after("configure_readback", ["add"], lambda: _user_entries(dev, pw))):
         raise WsmanError(f"configure_readback_mismatch:users:{name}:not_present")
     return {"class": "AMT_AuthorizationService", "previous": {"present": False}, "readback": {"present": True}}
 

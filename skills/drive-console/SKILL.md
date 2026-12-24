@@ -38,10 +38,13 @@ Refused, nothing typed (raised before the session opens or before the first step
 Sent or possibly sent, screenshot first:
 - `console_input_failed:step_<i>:<kind>`: the engine failed on step `i`. Steps before `i` were typed. Take a screenshot and decide the next step from what shows. Never repeat the whole list.
 - A result with `screenshot` null and `screenshot_error`: every step was sent and only the final frame was lost. Take a screenshot. Never resend the list.
+- `sol_text_sent_outcome_unknown:<type>` from `amt_sol`: the text may have been sent before the session was lost. Read the console with an empty `text` before you send it again.
+- `logoff_sent_outcome_unknown:<type>` from `amt_remote_logoff`: the logoff may have been sent. Take a screenshot first.
 - Any other error text from `amt_console_input` that names no word above: it can come after steps. Take a screenshot first.
 
 From `amt_screenshot` the same words (`open_no_frame`, `grab_no_frame`, `redir_socket_closed_by_amt`) also typed nothing, so one retry is fine after a wait.
 
 Other:
+- `logon_sent_outcome_unknown:<type>` from `amt_remote_logon`: the password was typed and its result was not seen. Take a screenshot to see whether the host is logged on. Never log on again blind, because repeated failures can lock the account.
 - `logon_type_failed` (from `amt_remote_logon`, not this tool): a credential could not be typed. Stop and report to the operator.
 - Never retry a failed input call at once with the same steps.

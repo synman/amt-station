@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "amt-mcp"
-version = "1.2.1"
+version = "1.2.2"
 description = "Intel AMT MeshCommander-parity MCP server (bearer-gated streamable HTTP, direct AMT TLS)"
 requires-python = ">=3.10"
 # Floor is 2.4 (SDK v2 only): the bearer gate overrides MCPServer.call_tool/read_resource/get_prompt
@@ -24,11 +24,15 @@ amt-mcp = "amt_server:main"
 
 [tool.setuptools]
 # Every amt_*.py module (tests/test_gate_patterns.py pins the list), and the vendored xterm.js that
-# amt_serial serves from <module dir>/vendor/xterm.
+# amt_serial serves from <module dir>/vendor/xterm, and the skill files amt_skills serves from <module dir>/amt_skill_files.
 py-modules = ["amt_captures", "amt_fleet", "amt_gate", "amt_handoff", "amt_identity", "amt_kvm", "amt_logdecode", "amt_mirror", "amt_parity", "amt_redir", "amt_registry", "amt_serial", "amt_server", "amt_skills", "amt_tools", "amt_upload", "amt_vault", "amt_write", "amt_wsman", "amt_wsman_write"]
-packages = ["vendor.xterm"]
+packages = ["vendor.xterm", "amt_skill_files"]
+
+[tool.setuptools.package-dir]
+amt_skill_files = "skills"
 
 [tool.setuptools.package-data]
+"amt_skill_files" = ["*/SKILL.md"]
 "vendor.xterm" = ["*.js", "*.css", "LICENSE.*", "README.md"]
 
 [tool.pytest.ini_options]

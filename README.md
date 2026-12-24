@@ -88,7 +88,7 @@ review notes in `docs/`.
 Local, for development (no AMT host needed to list tools):
 
 ```bash
-pip install 'mcp>=2.4,<3' pillow
+pip install 'mcp[skills]>=2.4,<3' pillow
 python3 amt_server.py --transport stdio        # stdio: no bearer check, for a local MCP client
 ```
 

@@ -268,7 +268,10 @@ def test_the_package_ships_every_server_module_and_the_vendored_xterm():
     modules = {p.stem for p in ROOT.glob("amt_*.py")}
     assert modules, "no amt_*.py found: the check would be vacuous"
     assert set(st["py-modules"]) == modules, f"missing: {sorted(modules - set(st['py-modules']))}"
-    assert st["packages"] == ["vendor.xterm"]
+    assert st["packages"] == ["vendor.xterm", "amt_skill_files"]
+    assert st["package-dir"] == {"amt_skill_files": "skills"}
+    skill_files = {p for p in (ROOT / "skills").rglob("*") if p.is_file()}
+    assert skill_files and skill_files == {p for g in st["package-data"]["amt_skill_files"] for p in (ROOT / "skills").glob(g)}
     patterns = st["package-data"]["vendor.xterm"]
     shipped = {p.name for p in (ROOT / "vendor" / "xterm").iterdir() if any(p.match(g) for g in patterns)}
     assert {"xterm.js", "xterm.css", "addon-fit.js", "LICENSE.xterm", "LICENSE.addon-fit"} <= shipped

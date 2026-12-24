@@ -152,6 +152,8 @@ def test_every_backticked_error_word_power_state_and_boot_target_exists_in_the_s
             stem = re.match(r"[a-z_]+", token).group(0)
             # The sequence errors are built as f"{step}_failed:...", so the composed word is not a literal.
             built = stem.endswith("_failed") and stem[:-len("_failed")] in SERVING_SOURCE and "_failed:" in SERVING_SOURCE
+            sent = stem.removesuffix("_sent_outcome_unknown")
+            built = built or (sent != stem and f'_sent("{sent}")' in SERVING_SOURCE and "_sent_outcome_unknown:" in SERVING_SOURCE)
             if stem not in SERVING_SOURCE and not built:
                 missing.append((name, token))
     assert missing == []
@@ -178,3 +180,24 @@ def test_version_gate_counts_a_skill_file_and_its_module_as_serving():
     assert gate.is_serving("skills/drive-console/SKILL.md")
     assert gate.is_serving("amt_skills.py")
     assert not gate.is_serving("tests/test_skills.py")
+
+
+def test_every_documented_install_line_names_the_skills_extra():
+    docs = [REPO / "README.md", *(REPO / "docs").glob("*.md")]
+    lines = [line for p in docs for line in p.read_text(encoding="utf-8").splitlines() if re.search(r"mcp(\[skills\])?>=2", line)]
+    assert lines, "no install line found: the scan would be vacuous"
+    assert [line for line in lines if re.search(r"mcp>=2", line)] == []
+
+
+def test_an_installed_copy_serves_only_its_own_skill_folder(tmp_path):
+    """Two servers installed in one venv: a neighbour's generic ``skills`` folder is never served."""
+    import importlib.util
+    for folder, name in (("amt_skill_files", "ours"), ("skills", "theirs")):
+        (tmp_path / folder / name).mkdir(parents=True)
+        (tmp_path / folder / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: d\n---\n", encoding="utf-8")
+    copy = tmp_path / "amt_skills.py"
+    copy.write_bytes((REPO / "amt_skills.py").read_bytes())
+    spec = importlib.util.spec_from_file_location("installed_copy", copy)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert list(module.get_skill()["skills"]) == ["ours"]
