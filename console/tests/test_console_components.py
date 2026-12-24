@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from console_fakes import Authenticator, Console, FakeAmt, BEARER, check_mockups, enroll_first_passkey
+from console_fakes import Authenticator, Console, FakeAmt, BEARER, check_mockups, enroll_first_passkey, hold_force
 
 sync_api = pytest.importorskip("playwright.sync_api", reason="playwright is not installed: the browser immutables are NOT checked")
 
@@ -220,9 +220,10 @@ def test_a_held_enter_on_an_opener_opens_one_sheet_and_sends_nothing(browser, st
         pg = harness(ctx, console)
         pg.focus("#b-restart")
         pg.evaluate("() => { window.__opens = 0; document.addEventListener('sheet-open', () => window.__opens++, true); }")
+        pg.clock.install()
         pg.keyboard.down("Enter")
         for _ in range(20):
-            pg.keyboard.down("Enter"); pg.wait_for_timeout(33)
+            pg.keyboard.down("Enter"); pg.clock.run_for(33)
         pg.keyboard.up("Enter")
         assert pg.evaluate("() => window.__callCount()") == 0
         assert pg.evaluate("() => window.__opens") == 1                  # one deliberate activation opened one sheet, not one per repeat
@@ -241,7 +242,7 @@ def force_page(browser, console, **kw):
     ctx = signed_context(browser, console, viewport={"width": 1024, "height": 900}, **kw)
     pg = harness(ctx, console)
     pg.click("#b-reset")                                    # builds the force sheets; the host sheet is now open
-    pg.wait_for_timeout(350)
+    pg.clock.install(); check_mockups().settle(pg)
     return ctx, pg
 
 
@@ -312,13 +313,13 @@ def test_cancel_leave_and_moving_off_each_reset_a_hold(browser, stack, event):
     try:
         k = pg.query_selector(".sheet.open .force-control")
         x, y = center(k)
-        pg.mouse.move(x, y); pg.mouse.down(); pg.wait_for_timeout(1400)
+        pg.mouse.move(x, y); pg.mouse.down(); pg.clock.run_for(1400)
         assert "armed" in k.get_attribute("class")
         pg.evaluate("""([e]) => { const k = document.querySelector('.sheet.open .force-control');
             if (e === 'pointermove-away') k.dispatchEvent(new PointerEvent('pointermove', { clientX: -50, clientY: -50, bubbles: true }));
             else k.dispatchEvent(new PointerEvent(e, { bubbles: true })); }""", [event])
         assert "armed" not in k.get_attribute("class") and "holding" not in k.get_attribute("class")
-        pg.mouse.up(); pg.wait_for_timeout(100)
+        pg.mouse.up(); pg.clock.run_for(100)
         assert pg.evaluate("() => window.__forceFireCount()") == 0
     finally:
         ctx.close()
@@ -329,7 +330,7 @@ def test_the_click_after_a_fired_hold_does_not_open_the_second_sheet(browser, st
     ctx, pg = force_page(browser, console)
     try:
         x, y = center(pg.query_selector(".sheet.open .force-control"))
-        pg.mouse.move(x, y); pg.mouse.down(); pg.wait_for_timeout(1400); pg.mouse.up(); pg.wait_for_timeout(200)
+        pg.mouse.move(x, y); pg.mouse.down(); pg.clock.run_for(1400); pg.mouse.up(); pg.clock.run_for(200)
         assert pg.evaluate("() => window.__forceFireCount()") == 1
         assert pg.query_selector(".sheet.open") is None
     finally:
@@ -354,7 +355,7 @@ def test_key_repeat_is_ignored_by_the_confirm_the_force_control_and_the_armed_se
         # the force control
         pg.evaluate("() => document.activeElement && document.activeElement.blur()")
         pg.keyboard.down("Enter")
-        pg.click("#b-reset"); pg.wait_for_timeout(350)
+        pg.click("#b-reset"); pg.clock.install(); check_mockups().settle(pg)
         pg.focus(".sheet.open .force-control")
         pg.keyboard.down("Enter"); pg.keyboard.up("Enter")
         assert pg.query_selector(".sheet[data-force-sheet2].open") is None
@@ -363,10 +364,10 @@ def test_key_repeat_is_ignored_by_the_confirm_the_force_control_and_the_armed_se
         pg.keyboard.down("Enter")
         pg.evaluate("() => { const k = document.querySelector('.sheet.open .force-control'); k.click(); }")
         x, y = center(pg.query_selector(".sheet[data-force-sheet2].open h2"))
-        pg.mouse.click(x, y); pg.wait_for_timeout(600)      # a pointer release on the title arms it; Enter stays held
+        pg.mouse.click(x, y); pg.clock.run_for(600)      # a pointer release on the title arms it; Enter stays held
         assert armed(pg) == "true"
         pg.focus(".sheet[data-force-sheet2].open [data-confirm]")
-        pg.keyboard.down("Enter"); pg.keyboard.up("Enter"); pg.wait_for_timeout(100)
+        pg.keyboard.down("Enter"); pg.keyboard.up("Enter"); pg.clock.run_for(100)
         assert pg.evaluate("() => window.__forceFireCount()") == 0 and calls() == 0
     finally:
         ctx.close()
@@ -460,10 +461,7 @@ def test_every_sent_call_names_the_device_carries_confirmed_and_was_forced_when_
         pg.click("#b-restart"); pg.click("[data-confirm]")                  # one plain write
         assert wait_for(lambda: len(fake.calls) == base + 1)
         pg.click("#b-reset")                                                # one forced write: hold 1.4 s, release
-        pg.wait_for_timeout(350)                                            # the sheet slides up for 300 ms; a user waits too
-        k = pg.query_selector(".sheet.open .force-control")
-        box = k.bounding_box()
-        pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2); pg.mouse.down(); pg.wait_for_timeout(1400); pg.mouse.up()
+        hold_force(pg)
         assert wait_for(lambda: len(fake.calls) == base + 2)
         sent = fake.calls[base:]
         assert [(t, a["action"], a["device"], a["confirmed"]) for t, a, _ in sent] == [
