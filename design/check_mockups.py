@@ -314,10 +314,21 @@ def state_fails(n, th, w, r):
     return bad
 
 
+def timed_page(ctx):
+    """A new page on Playwright's clock: `pg.clock.run_for(ms)` moves the page's timers, dates and frames on by `ms` at once, in their order,
+    where a wall-clock wait would sleep it. CSS animations are not on that clock: `settle` ends them."""
+    pg = ctx.new_page(); pg.clock.install()
+    return pg
+
+
+JS_FINISH = "() => document.querySelectorAll('.sheet.open').forEach(s => s.getAnimations({ subtree: true }).forEach(a => { if (a.effect.getComputedTiming().iterations !== Infinity) a.finish(); }))"
+
+
 def settle(pg):
-    """An opened sheet's 300 ms entrance animation, finished at once instead of slept through (it was a fixed 350 ms wait before every case)."""
-    pg.evaluate("() => document.querySelectorAll('.sheet.open').forEach(s => s.getAnimations({ subtree: true }).forEach(a => { if (a.effect.getComputedTiming().iterations !== Infinity) a.finish(); }))")
-    pg.wait_for_timeout(20)
+    """An opened sheet's 300 ms entrance animation, finished at once instead of slept through (it was a fixed 350 ms wait before every case).
+    The caller has installed the page's clock."""
+    pg.evaluate(JS_FINISH)
+    pg.clock.run_for(20)
 
 
 def force_matrix(pg, index=0, touch_ctx=None):
@@ -380,13 +391,14 @@ def tap_matrix(pg, index):
     ks = pg.query_selector_all('.force-control[data-hold]')
     if index >= len(ks): return None
     k = ks[index]; host = k.evaluate("e => { const s = e.closest('.sheet'); return s ? s.id : null; }")
+    pg.clock.install()
     pg.evaluate("() => window.__closeSheets()")
     if host: pg.evaluate("id => window.__openSheet(id, {byKey:false})", host)
     settle(pg); b = k.bounding_box(); cx, cy = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
     base = pg.evaluate("() => window.__forceFireCount()")
-    pg.touchscreen.tap(cx, cy); pg.wait_for_timeout(500); pg.touchscreen.tap(cx, cy); pg.wait_for_timeout(50)
+    pg.touchscreen.tap(cx, cy); pg.clock.run_for(500); pg.touchscreen.tap(cx, cy); pg.clock.run_for(50)
     r = (pg.evaluate("() => window.__forceFireCount()") - base, pg.evaluate("() => !!document.querySelector('.sheet[data-force-sheet2].open')"))
-    pg.evaluate("() => window.__closeSheets()")
+    pg.evaluate("() => window.__closeSheets()"); pg.clock.resume()
     return r
 
 
@@ -395,12 +407,13 @@ def hold_contrast(pg, index):
     ks = pg.query_selector_all('.force-control[data-hold]')
     if index >= len(ks): return None
     k = ks[index]; host = k.evaluate("e => { const s = e.closest('.sheet'); return s ? s.id : null; }")
+    pg.clock.install()
     pg.evaluate("() => window.__closeSheets()")
     if host: pg.evaluate("id => window.__openSheet(id, {byKey:false})", host)
     settle(pg); b = k.bounding_box(); cx, cy = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
-    pg.mouse.move(cx, cy); pg.mouse.down(); pg.wait_for_timeout(600)
+    pg.mouse.move(cx, cy); pg.mouse.down(); pg.clock.run_for(600)
     r = pg.evaluate(JS_HOLD)
-    pg.mouse.move(cx + 400, cy + 300, steps=3); pg.mouse.up(); pg.evaluate("() => window.__closeSheets()")
+    pg.mouse.move(cx + 400, cy + 300, steps=3); pg.mouse.up(); pg.evaluate("() => window.__closeSheets()"); pg.clock.resume()
     return r
 
 
@@ -408,6 +421,9 @@ def confirm_checks(pg):
     """Every plain confirm sheet: one call per click, one for a held Enter, focus inside the sheet (on Cancel) after
     a keyboard open and after a pointer open, Tab trapped inside."""
     out = []
+    pg.clock.install()
+    wait = pg.clock.run_for
+    def wait_replies(): wait(30); pg.wait_for_timeout(30)         # on the built client a call's reply comes from the server, which is not on the page's clock
     for s in pg.query_selector_all('.sheet[data-confirm-sheet]'):
         sid = s.get_attribute("id"); inline = "inline" in (s.get_attribute("class") or "")
         def opn(by_key):
@@ -419,7 +435,7 @@ def confirm_checks(pg):
                 else: bb = opener.bounding_box(); pg.mouse.click(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2)
             elif not inline:
                 pg.evaluate("([id, k]) => window.__openSheet(id, {byKey: k})", [sid, by_key])
-            pg.wait_for_timeout(60)
+            wait(60)
         opn(True)
         foc_key = pg.evaluate(f"() => {{ const a = document.activeElement; const s = document.getElementById('{sid}'); return {{ inSheet: !!(a && s.contains(a)), isCancel: !!(a && a.hasAttribute('data-close')) }}; }}")
         pg.keyboard.press("Tab"); pg.keyboard.press("Tab"); pg.keyboard.press("Tab"); pg.keyboard.press("Tab")
@@ -428,15 +444,16 @@ def confirm_checks(pg):
         foc_ptr = pg.evaluate(f"() => {{ const a = document.activeElement; const s = document.getElementById('{sid}'); return !!(a && s.contains(a)); }}")
         btn = pg.query_selector(f'#{sid} [data-confirm]')
         base = pg.evaluate("() => window.__callCount()")
-        btn.click(); pg.wait_for_timeout(30)
+        btn.click(); wait_replies()
         one = pg.evaluate("() => window.__callCount()") - base
         opn(False); btn.focus(); base = pg.evaluate("() => window.__callCount()")
         pg.keyboard.down("Enter")
-        for _ in range(45): pg.keyboard.down("Enter"); pg.wait_for_timeout(33)
-        pg.keyboard.up("Enter"); pg.wait_for_timeout(30)
+        for _ in range(45): pg.keyboard.down("Enter"); wait(33)
+        pg.keyboard.up("Enter"); wait_replies()
         held = pg.evaluate("() => window.__callCount()") - base
         pg.evaluate("() => window.__closeSheets()")
         out.append({"sheet": sid, "click": one, "enter_held": held, "focus_key": foc_key, "focus_ptr": foc_ptr, "trapped": trapped})
+    pg.clock.resume()
     return out
 
 
@@ -457,11 +474,11 @@ def predicate_checks(pg, name):
     def click_by(key):
         pg.evaluate("() => window.__closeSheets()")
         pg.evaluate(f"() => {{ const el = Array.from(document.querySelectorAll('[data-open-by=\"{key}\"]:not([aria-disabled=\"true\"])')).find(e => e.offsetParent !== null); el.click(); }}")
-        pg.wait_for_timeout(50); return opened()
+        pg.clock.run_for(50); return opened()
     def fire_open():
         """hold the open sheet's force control and release: one fire, one forced call"""
         k = pg.query_selector('.sheet.open .force-control[data-hold]'); b = k.bounding_box(); cx, cy = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
-        pg.mouse.move(cx, cy); pg.mouse.down(); pg.wait_for_timeout(1400); pg.mouse.up(); pg.wait_for_timeout(60)
+        pg.mouse.move(cx, cy); pg.mouse.down(); pg.clock.run_for(1400); pg.mouse.up(); pg.clock.run_for(60)
     if name == "power-boot.html":
         # the outside-sheet sweep toggled every checkbox: start from the form's safe defaults
         pg.evaluate("() => { document.querySelectorAll('.opts .check').forEach(c => c.setAttribute('aria-checked', 'false')); document.querySelectorAll('.opts input[type=number]').forEach(i => i.value = '0'); }")
@@ -603,7 +620,7 @@ def main():
         for n in names:
             if force_only:                                     # --part force:<width>:<index>: that one matrix and nothing else
                 fw, fi = force_only
-                ctx = b.new_context(viewport={"width": fw, "height": 900}); pg = ctx.new_page(); pg.goto(f"file://{D}/{n}"); pg.wait_for_timeout(50)
+                ctx = b.new_context(viewport={"width": fw, "height": 900}); pg = timed_page(ctx); pg.goto(f"file://{D}/{n}"); pg.clock.run_for(50)
                 fm = force_matrix(pg, fi)
                 if fm is None: fails.append((n, fw, "force-matrix", fi, "no such force control"))
                 else:
@@ -627,14 +644,14 @@ def main():
                 nm = name_map(th); nb = name_map(th, for_bg=True)
                 for w in WIDTHS:
                     ctx = b.new_context(viewport={"width": w, "height": 900}, color_scheme=th)
-                    pg = ctx.new_page()
+                    pg = timed_page(ctx)
                     errors, reqs = [], []
                     pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
                     pg.on("pageerror", lambda e: errors.append(str(e)))
                     pg.on("request", lambda r: reqs.append(r.url) if not r.url.startswith("file://") else None)
                     pg.goto(f"file://{D}/{n}")
                     pg.evaluate("t => { document.documentElement.setAttribute('data-theme', t); try{localStorage.removeItem('amt-console-theme')}catch(e){} }", th)
-                    pg.wait_for_timeout(100)
+                    pg.clock.run_for(100)
                     states = pg.evaluate("() => { const m = {}; document.querySelectorAll('[data-state-key]').forEach(b => { (m[b.getAttribute('data-state-key')] = m[b.getAttribute('data-state-key')] || []).push(b.getAttribute('data-state-set')); }); return m; }")
                     combos = [None] + [(k, v) for k, vs in states.items() for v in vs]
                     hidden_demo = pg.evaluate("() => document.querySelectorAll('[hidden][data-state], [hidden][data-session], [hidden][data-empty]').length")
@@ -656,7 +673,7 @@ def main():
                     anim = pg.evaluate(JS_ANIMATED)
                     first = pg.query_selector('.sheet[data-confirm-sheet], .sheet[data-force-sheet]')
                     if first:
-                        pg.evaluate("id => window.__openSheet(id, {byKey:false})", first.get_attribute("id")); pg.wait_for_timeout(30)
+                        pg.evaluate("id => window.__openSheet(id, {byKey:false})", first.get_attribute("id")); settle(pg)       # mid-entrance the sheet can still be too faint to count
                         a2 = pg.evaluate(JS_ANIMATED); anim["missing"] += a2["missing"]; anim["animated"] += a2["animated"]; pg.evaluate("() => window.__closeSheets()")
                     stats["renders"] += 1; stats["text"] += len(r["text"]); stats["rings"] += len(r["rings"]); stats["targets"] += len(r["targets"]); stats["motion"] += len(r["motion"]); stats["state_colors"] += len(r["states"]); stats["animated"] += anim["animated"]
                     heights[(n, w)] = max(heights.get((n, w), 0), r["docHeight"])
@@ -666,27 +683,27 @@ def main():
                     pg.close(); ctx.close()
                 # reduced motion (one width)
                 ctx = b.new_context(viewport={"width": 1024, "height": 900}, color_scheme=th, reduced_motion="reduce")
-                pg = ctx.new_page(); pg.goto(f"file://{D}/{n}"); pg.evaluate("t => document.documentElement.setAttribute('data-theme', t)", th); pg.wait_for_timeout(50)
+                pg = timed_page(ctx); pg.goto(f"file://{D}/{n}"); pg.evaluate("t => document.documentElement.setAttribute('data-theme', t)", th); pg.clock.run_for(50)
                 first = pg.query_selector('.sheet[data-confirm-sheet], .sheet[data-force-sheet]')
-                if first: pg.evaluate("id => window.__openSheet(id, {byKey:false})", first.get_attribute("id")); pg.wait_for_timeout(30)
+                if first: pg.evaluate("id => window.__openSheet(id, {byKey:false})", first.get_attribute("id")); pg.clock.run_for(30)
                 for m in pg.evaluate(JS_WALK)["motion"]:
                     if m["anim"] != "none" or m["trans"] not in ("0s",): fails.append((n, th, "reduced-motion", m))
                 pg.close(); ctx.close()
             # immutable 16: follows prefers-color-scheme without an override; a manual override persists across reload
             for scheme in THEMES:
-                ctx = b.new_context(viewport={"width": 1024, "height": 900}, color_scheme=scheme); pg = ctx.new_page(); pg.goto(f"file://{D}/{n}")
-                pg.evaluate("() => { try { localStorage.removeItem('amt-console-theme'); } catch (e) {} document.documentElement.removeAttribute('data-theme'); }"); pg.wait_for_timeout(30)
+                ctx = b.new_context(viewport={"width": 1024, "height": 900}, color_scheme=scheme); pg = timed_page(ctx); pg.goto(f"file://{D}/{n}")
+                pg.evaluate("() => { try { localStorage.removeItem('amt-console-theme'); } catch (e) {} document.documentElement.removeAttribute('data-theme'); }"); pg.clock.run_for(30)
                 got = pg.evaluate("() => ({ cs: getComputedStyle(document.documentElement).colorScheme, bg: getComputedStyle(document.body).backgroundColor })")
                 if got["cs"] != scheme: fails.append((n, scheme, "follows-prefers-color-scheme", got))
                 other = "light" if scheme == "dark" else "dark"
-                pg.click(f'[data-theme-set="{other}"]'); pg.reload(); pg.wait_for_timeout(50)
+                pg.click(f'[data-theme-set="{other}"]'); pg.reload(); pg.clock.run_for(50)
                 held = pg.evaluate("() => document.documentElement.getAttribute('data-theme')")
                 if held != other: fails.append((n, scheme, "override-not-persisted", held))
                 pg.evaluate("() => { try { localStorage.removeItem('amt-console-theme'); } catch (e) {} }")
                 pg.close(); ctx.close()
             # force matrix at 1024 and 360 (light), the tap case in a touch context, the holding-state contrast in both themes
             for w in (() if part == "base" else (1024, 360)):
-                ctx = b.new_context(viewport={"width": w, "height": 900}); pg = ctx.new_page(); pg.goto(f"file://{D}/{n}"); pg.wait_for_timeout(50)
+                ctx = b.new_context(viewport={"width": w, "height": 900}); pg = timed_page(ctx); pg.goto(f"file://{D}/{n}"); pg.clock.run_for(50)
                 idx = 0
                 while True:
                     fm = force_matrix(pg, idx)
@@ -697,7 +714,7 @@ def main():
                     if bad: fails.append((n, w, "force-matrix", idx, bad))
                     idx += 1
                 pg.close(); ctx.close()
-            ctx = b.new_context(viewport={"width": 360, "height": 900}, has_touch=True); pg = ctx.new_page(); pg.goto(f"file://{D}/{n}"); pg.wait_for_timeout(50)
+            ctx = b.new_context(viewport={"width": 360, "height": 900}, has_touch=True); pg = timed_page(ctx); pg.goto(f"file://{D}/{n}"); pg.clock.run_for(50)
             print(n, "force controls:", len(pg.query_selector_all('.force-control[data-hold]')))
             idx = 0
             while True:
@@ -708,8 +725,8 @@ def main():
                 idx += 1
             pg.close(); ctx.close()
             for th in THEMES:
-                ctx = b.new_context(viewport={"width": 1024, "height": 900}, color_scheme=th); pg = ctx.new_page(); pg.goto(f"file://{D}/{n}")
-                pg.evaluate("t => document.documentElement.setAttribute('data-theme', t)", th); pg.wait_for_timeout(50)
+                ctx = b.new_context(viewport={"width": 1024, "height": 900}, color_scheme=th); pg = timed_page(ctx); pg.goto(f"file://{D}/{n}")
+                pg.evaluate("t => document.documentElement.setAttribute('data-theme', t)", th); pg.clock.run_for(50)
                 idx = 0
                 while True:
                     hc = hold_contrast(pg, idx)
@@ -722,7 +739,7 @@ def main():
                     idx += 1
                 pg.close(); ctx.close()
             # confirm sheets, the outside sweep, the predicate cases and the call spy (light, 1024)
-            ctx = b.new_context(viewport={"width": 1024, "height": 900}); pg = ctx.new_page(); pg.goto(f"file://{D}/{n}"); pg.wait_for_timeout(50)
+            ctx = b.new_context(viewport={"width": 1024, "height": 900}); pg = timed_page(ctx); pg.goto(f"file://{D}/{n}"); pg.clock.run_for(50)
             for cc in confirm_checks(pg):
                 stats["confirm_sheets"] += 1
                 ok = cc["click"] == 1 and cc["enter_held"] == 1 and cc["focus_key"]["inSheet"] and cc["focus_key"]["isCancel"] and cc["focus_ptr"] and cc["trapped"]

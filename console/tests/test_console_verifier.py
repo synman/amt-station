@@ -177,8 +177,9 @@ def merge(r, rr):
 
 
 def sheet_at_rest(pg):
-    """The sheet's 300 ms rise is over. A busy host runs it late, so the end is the animation's own, not only a clock's."""
-    pg.wait_for_timeout(380)
+    """The sheet's 300 ms rise is over: it is taken to its end at once, by the mockup run's own function, where it was a 380 ms wait. One that never
+    ends is left running, and the wait below reports it."""
+    pg.evaluate(check_mockups().JS_FINISH)
     pg.wait_for_function("() => Array.from(document.querySelectorAll('.sheet.open')).every(s => s.getAnimations().length === 0)")
 
 
