@@ -17,7 +17,7 @@ import pytest
 import amt_tools
 import amt_write
 import mcp_client
-from console_fakes import Authenticator, Console, check_mockups, enroll_first_passkey
+from console_fakes import Authenticator, Console, check_mockups, enroll_first_passkey, past_the_page_refresh
 from test_console_fleet import KEY, STATUS, device, tool_error, fc, me, settle, calls  # noqa: F401 - fixtures
 from test_console_fleet_browser import open_page, text
 
@@ -957,10 +957,10 @@ def test_a_page_opened_on_a_paused_server_reads_nothing_and_offers_no_write(brow
 
 
 def test_a_page_is_read_when_it_opens_and_when_asked_never_on_a_timer(browser, sb, fake_amt):
-    ctx, pg = open_tab(browser, sb)
+    ctx, pg = open_tab(browser, sb, clock=True)
     try:
         assert len(reads(fake_amt)) == 1
-        pg.wait_for_timeout(5600)                                                       # past the page's own 5 s refresh of the cached state
+        past_the_page_refresh(pg, f"/api/server/{KEY}")
         assert len(reads(fake_amt)) == 1
         press(pg, "#set-reread", fake_amt, 2)
     finally:
