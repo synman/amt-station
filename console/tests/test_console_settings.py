@@ -957,7 +957,7 @@ def test_a_page_opened_on_a_paused_server_reads_nothing_and_offers_no_write(brow
 
 
 def test_a_page_is_read_when_it_opens_and_when_asked_never_on_a_timer(browser, sb, fake_amt):
-    ctx, pg = open_tab(browser, sb, clock=True)
+    ctx, pg = open_tab(browser, sb)
     try:
         assert len(reads(fake_amt)) == 1
         past_the_page_refresh(pg, f"/api/server/{KEY}")

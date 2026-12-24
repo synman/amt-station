@@ -1396,7 +1396,7 @@ def test_the_page_loads_nothing_from_outside_the_console_and_never_touches_amt_m
 
 def test_a_row_sheet_that_stays_open_across_a_poll_still_gives_focus_back_to_its_opener(browser, mb, fake_amt):
     """The page re-reads the fleet every 5 s and rebuilds the table; a sheet opened from a row must not lose its opener to that."""
-    ctx, pg = media_page(browser, mb, clock=True)
+    ctx, pg = media_page(browser, mb)
     try:
         pg.click(f'{row(UBUNTU)} button:has-text("Delete")')
         past_the_page_refresh(pg, "/api/fleet", 6500)

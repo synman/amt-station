@@ -417,7 +417,6 @@ def check_mockups():
 def hold_force(pg, ms=1400):
     """Hold the open sheet's force control for `ms` and let go. The page's own timers (the arming, the count) run on Playwright's clock, so the hold
     is `ms` long to the page and takes no time here. The wait after the release is real: what the page sent goes to the server and back."""
-    pg.clock.install()
     check_mockups().settle(pg)                             # the sheet slides up for 300 ms: measure the control where it rests
     b = pg.query_selector(".sheet.open .force-control[data-hold]").bounding_box()
     pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
@@ -425,8 +424,10 @@ def hold_force(pg, ms=1400):
 
 
 def past_the_page_refresh(pg, path, ms=5600):
-    """The page's own 5 s refresh of `path` has run, on a page opened with clock=True. The refresh going out proves the page's timers ran; the wait after
-    it is real, so a read some other timer started has reached the server."""
-    with pg.expect_request(lambda r: r.url.endswith(path)):
+    """The page's own 5 s refresh of `path` has run. The refresh going out at once proves the clock was moved past it: the short limit keeps a later one,
+    which the clock's own running would send in the end, from passing. The wait after it is real, so a read some other timer started has reached the
+    server."""
+    check_mockups().on_the_clock(pg)
+    with pg.expect_request(lambda r: r.url.endswith(path), timeout=1000):
         pg.clock.run_for(ms)
     pg.wait_for_timeout(300)

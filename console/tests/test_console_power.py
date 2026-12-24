@@ -519,7 +519,7 @@ def test_each_force_sheet_reads_as_the_mockup_does_and_its_second_sheet_repeats_
 
 
 def test_the_offered_set_is_read_when_the_page_opens_and_when_asked_never_on_a_timer(browser, pb, fake_amt):
-    ctx, pg = power_page(browser, pb, clock=True)
+    ctx, pg = power_page(browser, pb)
     try:
         reads = lambda: len([1 for t, _, _ in fake_amt.calls if t == "amt_wsman_get"])
         assert reads() == 1

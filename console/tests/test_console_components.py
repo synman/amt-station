@@ -66,7 +66,7 @@ def signed_context(browser, console, **kw):
 
 
 def harness(ctx, console):
-    pg = ctx.new_page()
+    pg = check_mockups().timed_page(ctx)
     pg.route(f"{console.origin}/__harness", lambda route: route.fulfill(status=200, content_type="text/html", body=HARNESS))
     pg.goto(f"{console.origin}/__harness")
     pg.wait_for_function("window.amtc && window.amtc.csrf")
@@ -220,7 +220,6 @@ def test_a_held_enter_on_an_opener_opens_one_sheet_and_sends_nothing(browser, st
         pg = harness(ctx, console)
         pg.focus("#b-restart")
         pg.evaluate("() => { window.__opens = 0; document.addEventListener('sheet-open', () => window.__opens++, true); }")
-        pg.clock.install()
         pg.keyboard.down("Enter")
         for _ in range(20):
             pg.keyboard.down("Enter"); pg.clock.run_for(33)
@@ -242,13 +241,12 @@ def force_page(browser, console, **kw):
     ctx = signed_context(browser, console, viewport={"width": 1024, "height": 900}, **kw)
     pg = harness(ctx, console)
     pg.click("#b-reset")                                    # builds the force sheets; the host sheet is now open
-    pg.clock.install(); check_mockups().settle(pg)
+    check_mockups().settle(pg)
     return ctx, pg
 
 
 def freeze(pg):
     """The page's timers now move only by ``pg.clock.run_for``: a busy host cannot arm the sheet between two test steps."""
-    pg.clock.install()
     pg.clock.pause_at(pg.evaluate("() => Date.now()") + 5000)
 
 
@@ -355,7 +353,7 @@ def test_key_repeat_is_ignored_by_the_confirm_the_force_control_and_the_armed_se
         # the force control
         pg.evaluate("() => document.activeElement && document.activeElement.blur()")
         pg.keyboard.down("Enter")
-        pg.click("#b-reset"); pg.clock.install(); check_mockups().settle(pg)
+        pg.click("#b-reset"); check_mockups().settle(pg)
         pg.focus(".sheet.open .force-control")
         pg.keyboard.down("Enter"); pg.keyboard.up("Enter")
         assert pg.query_selector(".sheet[data-force-sheet2].open") is None

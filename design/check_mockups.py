@@ -316,9 +316,16 @@ def state_fails(n, th, w, r):
 
 def timed_page(ctx):
     """A new page on Playwright's clock: `pg.clock.run_for(ms)` moves the page's timers, dates and frames on by `ms` at once, in their order,
-    where a wall-clock wait would sleep it. CSS animations are not on that clock: `settle` ends them."""
-    pg = ctx.new_page(); pg.clock.install()
+    where a wall-clock wait would sleep it. CSS animations are not on that clock: `settle` ends them. The clock goes in before the page loads: a timer
+    set before the install stays on the wall clock, where `run_for` does not move it and a check would end before it fired."""
+    pg = ctx.new_page(); pg.clock.install(); pg.add_init_script("window.__timedPage = true;")
     return pg
+
+
+def on_the_clock(pg):
+    """Every timer of this page is on the clock, or the check stops here: `run_for` on any other page moves nothing and says nothing."""
+    if not pg.evaluate("() => window.__timedPage === true"):
+        raise RuntimeError("this page was not opened with timed_page: run_for would not move the timers it already set")
 
 
 JS_FINISH = "() => document.querySelectorAll('.sheet.open').forEach(s => s.getAnimations({ subtree: true }).forEach(a => { if (a.effect.getComputedTiming().iterations !== Infinity) a.finish(); }))"
@@ -326,9 +333,10 @@ JS_FINISH = "() => document.querySelectorAll('.sheet.open').forEach(s => s.getAn
 
 def settle(pg):
     """An opened sheet's 300 ms entrance animation, finished at once instead of slept through (it was a fixed 350 ms wait before every case).
-    The caller has installed the page's clock."""
+    The page's own timers still get those 400 ms, on the clock: a call sent late by an opened sheet is inside what a check watches."""
+    on_the_clock(pg)
     pg.evaluate(JS_FINISH)
-    pg.clock.run_for(20)
+    pg.clock.run_for(400)
 
 
 def force_matrix(pg, index=0, touch_ctx=None):
@@ -343,7 +351,7 @@ def force_matrix(pg, index=0, touch_ctx=None):
         return None
     k = ks[index]
     host = k.evaluate("e => { const s = e.closest('.sheet'); return s ? s.id : null; }")
-    pg.clock.install()
+    on_the_clock(pg)
     wait = pg.clock.run_for
     def prep():
         pg.evaluate("() => window.__closeSheets()")
@@ -391,7 +399,7 @@ def tap_matrix(pg, index):
     ks = pg.query_selector_all('.force-control[data-hold]')
     if index >= len(ks): return None
     k = ks[index]; host = k.evaluate("e => { const s = e.closest('.sheet'); return s ? s.id : null; }")
-    pg.clock.install()
+    on_the_clock(pg)
     pg.evaluate("() => window.__closeSheets()")
     if host: pg.evaluate("id => window.__openSheet(id, {byKey:false})", host)
     settle(pg); b = k.bounding_box(); cx, cy = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
@@ -407,7 +415,7 @@ def hold_contrast(pg, index):
     ks = pg.query_selector_all('.force-control[data-hold]')
     if index >= len(ks): return None
     k = ks[index]; host = k.evaluate("e => { const s = e.closest('.sheet'); return s ? s.id : null; }")
-    pg.clock.install()
+    on_the_clock(pg)
     pg.evaluate("() => window.__closeSheets()")
     if host: pg.evaluate("id => window.__openSheet(id, {byKey:false})", host)
     settle(pg); b = k.bounding_box(); cx, cy = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
@@ -421,7 +429,7 @@ def confirm_checks(pg):
     """Every plain confirm sheet: one call per click, one for a held Enter, focus inside the sheet (on Cancel) after
     a keyboard open and after a pointer open, Tab trapped inside."""
     out = []
-    pg.clock.install()
+    on_the_clock(pg)
     wait = pg.clock.run_for
     def wait_replies(): wait(30); pg.wait_for_timeout(30)         # on the built client a call's reply comes from the server, which is not on the page's clock
     for s in pg.query_selector_all('.sheet[data-confirm-sheet]'):

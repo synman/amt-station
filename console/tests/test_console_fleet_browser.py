@@ -48,13 +48,12 @@ def read_all(console):
         f.refresh(k)
 
 
-def open_page(browser, console, path, width=1024, scheme="light", clock=False, **kw):
-    """`clock`: the page's timers run on Playwright's clock from the start, so a test can move them on (pg.clock.run_for)."""
+def open_page(browser, console, path, width=1024, scheme="light", **kw):
+    """The page's timers run on Playwright's clock from the start, so a test can move them on (pg.clock.run_for). Left alone, it keeps real time."""
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme, **kw)
     ctx.add_cookies([{"name": "amt_console_session", "value": console.cookie, "domain": console.host, "path": "/",
                       "httpOnly": True, "secure": True, "sameSite": "Strict"}])
-    pg = ctx.new_page()
-    if clock: pg.clock.install()
+    pg = check_mockups().timed_page(ctx)
     pg.errors, pg.requests = [], []
     pg.on("console", lambda m: pg.errors.append(m.text) if m.type == "error" else None)
     pg.on("pageerror", lambda e: pg.errors.append(str(e)))

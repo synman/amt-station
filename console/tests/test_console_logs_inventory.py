@@ -691,7 +691,7 @@ def test_a_page_opened_on_a_paused_server_reads_nothing_and_says_why(browser, lb
 
 @pytest.mark.parametrize("tab", ["logs", "inventory"])
 def test_a_page_is_read_when_it_opens_and_when_asked_never_on_a_timer(browser, lb, fake_amt, tab):
-    ctx, pg = open_tab(browser, lb, tab, clock=True)
+    ctx, pg = open_tab(browser, lb, tab)
     try:
         assert len(reads(fake_amt, tab)) == 1
         past_the_page_refresh(pg, f"/api/server/{KEY}")

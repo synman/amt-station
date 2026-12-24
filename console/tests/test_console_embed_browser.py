@@ -922,7 +922,6 @@ def test_a_held_enter_on_a_macro_opens_one_sheet_and_sends_nothing(browser, eb, 
         pg.wait_for_selector("#macro-grid button")
         pg.focus("#macro-grid button:nth-child(1)")
         pg.evaluate("() => { window.__opens = 0; document.addEventListener('sheet-open', () => window.__opens++, true); }")
-        pg.clock.install()
         pg.keyboard.down("Enter")
         for _ in range(20):
             pg.keyboard.down("Enter"); pg.clock.run_for(33)
