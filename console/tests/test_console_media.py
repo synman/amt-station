@@ -23,7 +23,7 @@ import amt_redir
 import amt_upload
 import amt_write
 import images
-from console_fakes import BEARER, Authenticator, Console, check_mockups, enroll_first_passkey
+from console_fakes import BEARER, Authenticator, Console, check_mockups, enroll_first_passkey, hold_force, past_the_page_refresh
 from test_console_fleet import KEY, STATUS, device, tool_error, fc, me, settle, calls  # noqa: F401 - fixtures
 from test_console_fleet_browser import open_page, text
 
@@ -607,13 +607,6 @@ def until(pg, expr, seconds=8):
 
 def sheet_kind(pg):
     return pg.evaluate("() => { const s = Array.from(document.querySelectorAll('.sheet.open')).pop(); return s ? { force: s.hasAttribute('data-force-sheet'), plain: s.hasAttribute('data-confirm-sheet'), call: s.querySelector('.call').textContent, title: s.querySelector('h2').textContent, say: s.querySelector('.consequence').textContent } : null; }")
-
-
-def hold_force(pg):
-    pg.wait_for_timeout(400)
-    b = pg.query_selector(".sheet.open .force-control[data-hold]").bounding_box()
-    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
-    pg.mouse.down(); pg.wait_for_timeout(1400); pg.mouse.up(); pg.wait_for_timeout(150)
 
 
 def confirm_plain(pg):
@@ -1403,13 +1396,13 @@ def test_the_page_loads_nothing_from_outside_the_console_and_never_touches_amt_m
 
 def test_a_row_sheet_that_stays_open_across_a_poll_still_gives_focus_back_to_its_opener(browser, mb, fake_amt):
     """The page re-reads the fleet every 5 s and rebuilds the table; a sheet opened from a row must not lose its opener to that."""
-    ctx, pg = media_page(browser, mb)
+    ctx, pg = media_page(browser, mb, clock=True)
     try:
         pg.click(f'{row(UBUNTU)} button:has-text("Delete")')
-        pg.wait_for_timeout(6500)
+        past_the_page_refresh(pg, "/api/fleet", 6500)
         pg.keyboard.press("Escape")
         until(pg, f"() => document.activeElement && document.activeElement.getAttribute('aria-label') === 'Delete {UBUNTU}'")
-        pg.wait_for_timeout(1600)                                      # the deferred rebuild has run by now: focus is on the new button
+        pg.clock.run_for(1600)                                         # the deferred rebuild has run by now: focus is on the new button
         assert pg.evaluate("() => document.activeElement.getAttribute('aria-label')") == f"Delete {UBUNTU}"
         assert pg.evaluate("() => document.contains(document.activeElement)") and writes(fake_amt) == []
     finally:
