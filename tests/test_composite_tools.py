@@ -20,6 +20,7 @@ no text. The real recognizers run on real frames in the other test module.
 import asyncio
 import inspect
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -1419,3 +1420,24 @@ def test_a_socket_lost_while_a_credential_is_typed_is_a_typing_failure(monkeypat
     monkeypatch.setattr(FakeKvm, "type_text", flaky)
     with pytest.raises(amt_kvm.AmtError, match="^logon_type_failed$"):
         amt_tools.remote_logon(confirmed=True)
+
+
+@pytest.mark.parametrize("error", [amt_tools.OcrError("tesseract_failed"), amt_tools.OcrUnavailable("tesseract_missing"),
+                                   subprocess.TimeoutExpired("tesseract", 1)])
+@pytest.mark.parametrize("call,stages,sent,key", [
+    (amt_tools.remote_logon, ("login", "password", "shell"), 2, "logged_in"),
+    (amt_tools.remote_logoff, ("shell", "login"), 1, "logged_off")])
+def test_a_reader_that_fails_after_the_input_went_out_is_an_unknown_result_not_an_error(
+        monkeypatch, call, stages, sent, key, error):
+    """classify_screen turns every recognizer failure into a marker, so none can escape past Enter."""
+    FakeKvm.frames = [TTY[s] for s in stages]
+
+    def ocr(*a, **k):
+        if LOG.count(("named_key", "enter")) >= sent:
+            raise error
+        return fake_ocr(*a, **k)
+
+    monkeypatch.setattr(amt_tools, "ocr_fragments", ocr)
+    res = call(confirmed=True)
+    assert LOG.count(("named_key", "enter")) == sent, "the input went out"
+    assert res["aborted"] is False and res[key] is None
