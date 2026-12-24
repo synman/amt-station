@@ -245,6 +245,12 @@ def force_page(browser, console, **kw):
     return ctx, pg
 
 
+def freeze(pg):
+    """The page's timers now move only by ``pg.clock.run_for``: a busy host cannot arm the sheet between two test steps."""
+    pg.clock.install()
+    pg.clock.pause_at(pg.evaluate("() => Date.now()") + 5000)
+
+
 def armed(pg):
     return pg.evaluate("() => { const b = document.querySelector('.sheet[data-force-sheet2].open [data-confirm]'); return b && b.getAttribute('data-armed'); }")
 
@@ -253,23 +259,24 @@ def test_the_second_sheet_arms_400_ms_after_a_release_that_followed_its_opening(
     console, _ = stack
     ctx, pg = force_page(browser, console)
     try:
+        freeze(pg)
         pg.focus(".sheet.open .force-control")
         pg.keyboard.press("Enter")                          # keydown opens the second sheet, keyup is the release
-        pg.wait_for_timeout(150)
+        pg.clock.run_for(150)
         assert armed(pg) == "false"                         # 150 ms after the release: not yet
-        pg.wait_for_timeout(450)
+        pg.clock.run_for(450)
         assert armed(pg) == "true"
         pg.evaluate("() => window.__closeSheets()")
-        pg.click("#b-reset"); pg.wait_for_timeout(350)
+        pg.click("#b-reset"); pg.clock.run_for(350)
         x, y = center(pg.query_selector(".sheet.open .force-control"))
         pg.mouse.click(x, y)                                # a pointer open: its pointerup came BEFORE the sheet opened
-        pg.wait_for_timeout(800)
+        pg.clock.run_for(800)
         assert armed(pg) == "false"                         # no timer starts from the opening activation
         x, y = center(pg.query_selector(".sheet[data-force-sheet2].open h2"))
         pg.mouse.click(x, y)                                # a later release (on the sheet's title) arms it
-        pg.wait_for_timeout(100)
+        pg.clock.run_for(100)
         assert armed(pg) == "false"
-        pg.wait_for_timeout(450)
+        pg.clock.run_for(450)
         assert armed(pg) == "true"
     finally:
         ctx.close()
@@ -279,19 +286,20 @@ def test_a_pointer_that_went_down_before_the_confirm_armed_cannot_fire_it(browse
     console, _ = stack
     ctx, pg = force_page(browser, console)
     try:
+        freeze(pg)
         pg.focus(".sheet.open .force-control")
         pg.keyboard.press("Enter")                          # t0: the sheet is open and the release happened
-        pg.wait_for_timeout(250)
+        pg.clock.run_for(250)
         assert armed(pg) == "false"
         x, y = center(pg.query_selector(".sheet.open [data-confirm]"))
         pg.mouse.move(x, y); pg.mouse.down()                # pointerdown while NOT armed
-        pg.wait_for_timeout(350)
+        pg.clock.run_for(350)
         assert armed(pg) == "true"                          # armed while the pointer is still down
         pg.mouse.up()
-        pg.wait_for_timeout(100)
+        pg.clock.run_for(100)
         assert pg.evaluate("() => window.__forceFireCount()") == 0 and pg.query_selector(".sheet[data-force-sheet2].open")
         pg.mouse.click(x, y)                                # a deliberate click on the visibly armed button fires
-        pg.wait_for_timeout(100)
+        pg.clock.run_for(100)
         assert pg.evaluate("() => window.__forceFireCount()") == 1
     finally:
         ctx.close()

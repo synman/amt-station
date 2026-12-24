@@ -149,11 +149,11 @@ JS_DISABLED = "() => {" + check_mockups().JS_HELPERS + r"""
     if (!reason && el.closest('.btn-wrap')) reason = txt(el.closest('.btn-wrap').querySelector('.reason'));
     if (!reason) { const row = el.closest('li, .row, label, .field'); if (row) reason = txt(row.querySelector('.reason, .sub, .help')); }
     const cs = getComputedStyle(el); const bc = toRGBA(cs.borderTopColor);
-    el.setAttribute('data-verifier-i', String(i));
-    out.push({ i: i, ex: cls(el) + (el.getAttribute('aria-label') ? '[' + el.getAttribute('aria-label') + ']' : '') + ':' + txt(el).slice(0, 24), tab: el.tabIndex, reason: reason, opacity: cs.opacity,
+    out.push({ el: el, ex: cls(el) + (el.getAttribute('aria-label') ? '[' + el.getAttribute('aria-label') + ']' : '') + ':' + txt(el).slice(0, 24), tab: el.tabIndex, reason: reason, opacity: cs.opacity,
                btn: el.classList.contains('btn'), borderAlpha: bc ? bc[3] : null, borderStyle: cs.borderTopStyle });
   });
-  return out;
+  // Pressed in the same turn they are found in: a page that redraws on its own clock can replace a node between two evaluate calls.
+  return out.map(({ el, ...d }) => { el.focus(); el.click(); return { ...d, focused: document.activeElement === el }; });
 }"""
 
 JS_SHEET = """id => { const s = document.getElementById(id); const r = s.getBoundingClientRect(), cs = getComputedStyle(s), h = s.querySelector('.handle');
@@ -176,9 +176,15 @@ def merge(r, rr):
     r["docHeight"] = max(r["docHeight"], rr["docHeight"])
 
 
+def sheet_at_rest(pg):
+    """The sheet's 300 ms rise is over. A busy host runs it late, so the end is the animation's own, not only a clock's."""
+    pg.wait_for_timeout(380)
+    pg.wait_for_function("() => Array.from(document.querySelectorAll('.sheet.open')).every(s => s.getAnimations().length === 0)")
+
+
 def open_probe(pg, spec):
     pg.evaluate("spec => { window.amtc.openWrite(spec); }", spec)
-    pg.wait_for_timeout(380)                                         # the sheet's 300 ms rise is over
+    sheet_at_rest(pg)
 
 
 def close_probes(pg):
@@ -209,11 +215,6 @@ def disabled_fails(pg, fake_amt, name, th, w):
     """Immutable 18 on the page as it stands: every aria-disabled control is focusable, has its reason as visible text, keeps its outline at full alpha
     (a button) and ignores activation: no call, no sheet, no new request to amt-mcp, the same address."""
     bad = []
-    found = pg.evaluate(JS_DISABLED)
-    for d in found:
-        if d["tab"] < 0: bad.append((name, th, w, "disabled-not-focusable", d["ex"]))
-        if not d["reason"]: bad.append((name, th, w, "disabled-without-reason", d["ex"]))
-        if d["btn"] and (d["opacity"] != "1" or d["borderStyle"] == "none" or d["borderAlpha"] != 1): bad.append((name, th, w, "disabled-outline-faded", d["ex"], d["opacity"], d["borderAlpha"]))
     url = pg.url
     # What a click could send is the page's own write request (a POST); the backend's scheduled status reads reach the fake amt-mcp on their own
     # clock, so counting fake_amt.calls here made the probe flaky whenever one landed inside the window.
@@ -221,10 +222,12 @@ def disabled_fails(pg, fake_amt, name, th, w):
     on_request = lambda r: sent.append(r.url) if r.method != "GET" else None
     pg.on("request", on_request)
     base_calls, base_sheets, base_spy = 0, pg.evaluate("() => document.querySelectorAll('.sheet.open').length"), pg.evaluate("() => window.__callCount ? window.__callCount() : 0")
+    found = pg.evaluate(JS_DISABLED)
     for d in found:
-        pg.evaluate("i => { const el = document.querySelector('[data-verifier-i=\"' + i + '\"]'); el.focus(); el.click(); }", d["i"])
-        focused = pg.evaluate("i => document.activeElement === document.querySelector('[data-verifier-i=\"' + i + '\"]')", d["i"])
-        if not focused: bad.append((name, th, w, "disabled-cannot-take-focus", d["ex"]))
+        if d["tab"] < 0: bad.append((name, th, w, "disabled-not-focusable", d["ex"]))
+        if not d["focused"]: bad.append((name, th, w, "disabled-cannot-take-focus", d["ex"]))
+        if not d["reason"]: bad.append((name, th, w, "disabled-without-reason", d["ex"]))
+        if d["btn"] and (d["opacity"] != "1" or d["borderStyle"] == "none" or d["borderAlpha"] != 1): bad.append((name, th, w, "disabled-outline-faded", d["ex"], d["opacity"], d["borderAlpha"]))
     pg.wait_for_timeout(120)
     pg.remove_listener("request", on_request)
     after = (len(sent), pg.evaluate("() => document.querySelectorAll('.sheet.open').length"), pg.evaluate("() => window.__callCount ? window.__callCount() : 0"))
@@ -272,7 +275,7 @@ def verify_render(browser, vw, fake_amt, cm, spec, th, w, stats):
                 fails += axe_fails(pg, name, th, w); stats["axe"] += 1
             if sheets:                                          # the shortcuts list (key ?) is a sheet with a table: walked, laid out and axe'd like the others
                 pg.keyboard.press("?")
-                pg.wait_for_selector("#shortcuts-sheet.open"); pg.wait_for_timeout(380)
+                pg.wait_for_selector("#shortcuts-sheet.open"); sheet_at_rest(pg)
                 fails += sheet_fails(pg, cm, name, th, w, r, anim, "shortcuts", "shortcuts-sheet")
                 shown = pg.evaluate(cm.JS_TABLES)
                 tables["tables"] += shown["tables"]
