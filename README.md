@@ -112,7 +112,7 @@ managed host, to the vault or from the console to amt-mcp. No line holds a passw
 |---|---|---|
 | Level at start: `DEBUG`, `INFO` (default) or `WARNING` | `AMT_LOG_LEVEL` | `AMT_CONSOLE_LOG_LEVEL` |
 | The switch file, read while the server runs | `AMT_LOG_SWITCH` | `AMT_CONSOLE_LOG_SWITCH` |
-| The switch file with that setting absent | `~/.amt-mcp/log-switch/amt` | `~/.amt-mcp/log-switch/amt-console` |
+| The switch file with that setting absent | `~/.config/log-switch/amt` | `~/.config/log-switch/amt-console` |
 | The switch file in `deploy/compose.yaml` | `/data/state/log-switch` | `/console-data/log-switch` |
 
 Write a level into the file and the next request follows it. Delete the file and the start level is back. Nothing restarts:
@@ -123,8 +123,11 @@ docker exec amt-mcp sh -c 'rm "$AMT_LOG_SWITCH"'               # back to the sta
 ```
 
 A raised level ends by itself 60 minutes after the file was written, or at `DEBUG until=2030-01-01T12:00:00Z`. A bare level moves this
-server only. `DEBUG amt_mcp.wsman` moves one module, and a library moves only when its line names it. Do not name a library in a
-shared log: its detail can hold headers, urls and an error's text.
+server only. `DEBUG amt_mcp.wsman` moves one module. A line that names a library is refused: its detail can hold headers, urls and an error's text.
+
+No log grows for ever. Neither server opens a log file. The `logging:` block in `deploy/compose.yaml` holds each container's log:
+one file is at most 10 MB, 3 files are kept, and rotated files are compressed, at DEBUG too. That Docker driver has no age limit, so
+the size and the count are the bound.
 
 ## Repository layout
 

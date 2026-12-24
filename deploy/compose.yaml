@@ -47,6 +47,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+        compress: "true"
     env_file: ./amt-mcp.env
     environment:
       HOME: /data
@@ -98,6 +99,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+        compress: "true"
     environment:
       HOME: /console-data
       AMT_CONSOLE_BIND: 0.0.0.0

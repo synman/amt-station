@@ -209,7 +209,7 @@ All configuration is environment. None of it is secret.
 | `AMT_STATE_DIR` | `~/.amt-mcp` | Settings (`settings.json`, holding the image root and recording folder set by tools) and the `handoffs/` folder. |
 | `AMT_SHOT_DIR` | `<temp dir>/amt-mcp-shots` | Screenshot folder, created mode 0700. A symlink or a folder owned by another user is refused. |
 | `AMT_LOG_LEVEL` | `INFO` | Log level at start: `DEBUG`, `INFO` or `WARNING`. |
-| `AMT_LOG_SWITCH` | `~/.amt-mcp/log-switch/amt` | File that changes the log level while the server runs, see the README (Logs). It must be a path the server can read; `deploy/compose.yaml` puts it in the state folder. |
+| `AMT_LOG_SWITCH` | `~/.config/log-switch/amt` | File that changes the log level while the server runs, see the README (Logs). It must be a path the server can read; `deploy/compose.yaml` puts it in the state folder. |
 | `AMT_IMAGE_ROOT` | unset | Folder `amt_ider` serves `.iso` and `.img` images from. A root set by `amt_images set_root` takes precedence. Unset and none set: mounts are refused (`ider_image_root_unset`). |
 | `AMT_UPLOAD_MAX_BYTES` | 16 GiB | Largest image `amt_images upload` accepts. An upload also needs 1 GiB free on the image volume. |
 | `AMT_VIEWER_PUBLIC_BASE_URL` | unset | Public base URL of the front for the mirror and serial pages. The viewer's front url is listed first only when the viewer was started with `bind` set to `0.0.0.0`. |

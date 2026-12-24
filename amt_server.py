@@ -25,7 +25,7 @@ Configuration (all environment, none secret):
                           download urls for files tools write (``amt_handoff``).
     AMT_LOG_LEVEL         the log level at start: DEBUG, INFO (default) or WARNING.
     AMT_LOG_SWITCH        the file that changes the level while the server runs, default
-                          ``~/.amt-mcp/log-switch/amt`` (``amt_log_switch``).
+                          ``~/.config/log-switch/amt`` (``amt_log_switch``).
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ log = logging.getLogger("amt_mcp.server")
 # This app's version-of-record, semver, bumped by hand with every change to a serving module
 # (hooks/version_bump_gate.py enforces the bump). build_server passes it as MCPServer(version=...),
 # which is what initialize reports. Never derive it from a library or package metadata.
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765

@@ -795,12 +795,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args) -> None:   # http.server's own line holds the path, and the path holds the viewer's token
         pass
 
-    def _log_refusal(self, code: int) -> None:
-        """A refused or failed request, by viewer kind and status. The path is never logged."""
-        if code >= 400:
-            kind = {"m": "mirror", "s": "serial"}.get(self.path.split("/")[1:2][0] if self.path.startswith("/") else "", "none")
-            log.log(logging.WARNING if code >= 500 else logging.INFO, "viewer request refused kind=%s method=%s status=%d",
-                    kind, self.command, code)
+    def log_request(self, code="-", size="-") -> None:
+        """One line for each answer, by viewer kind and status: a served one at DEBUG, since frames are many a second. The path is never logged."""
+        code = int(code)
+        path = getattr(self, "path", None) or ""       # a request refused before it was parsed has no path or command yet
+        kind = {"m": "mirror", "s": "serial"}.get(path.split("/")[1] if path.startswith("/") else "", "none")
+        level = logging.WARNING if code >= 500 else logging.INFO if code >= 400 else logging.DEBUG
+        log.log(level, "viewer request %s kind=%s method=%s status=%d", "refused" if code >= 400 else "served", kind,
+                getattr(self, "command", None) or "-", code)
 
     def end_headers(self) -> None:
         """Every response, page or not, tells the browser not to leak the token-bearing url in a
@@ -826,7 +828,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return mirror, control, "/".join(parts[3:])
 
     def _send(self, code: int, body: bytes, ctype: str) -> None:
-        self._log_refusal(code)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))

@@ -29,6 +29,7 @@ import logging
 import os
 import re
 import sys
+import time
 import urllib.parse
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -178,12 +179,15 @@ def make_handler(app: App):
     class Handler(BaseHTTPRequestHandler):
         server_version = "amt-console"
         sys_version = ""
+        _began: float | None = None                       # when the request at hand reached its handler
 
         # -- plumbing ---------------------------------------------------------------------------------------
         def log_request(self, code="-", size="-"):
             # a request rejected before it was parsed (bad request line, URI too long) has no path or command yet
             path = loggable(urllib.parse.urlsplit(getattr(self, "path", "") or "").path[:200])
             log.info("%s %s %s", getattr(self, "command", None) or "-", path, code)
+            if self._began is not None:                    # None: refused before it was parsed
+                log.debug("request answered ms=%d", (time.monotonic() - self._began) * 1000)
 
         def log_message(self, fmt, *args):
             log.warning("%s", fmt % args)
@@ -272,6 +276,7 @@ def make_handler(app: App):
         def _guarded(self, fn):
             """A fault in a handler is a 500 with no detail; the type goes to the log, never the message."""
             check_log_switch()
+            self._began = time.monotonic()
             try:
                 fn()
             except (BrokenPipeError, ConnectionResetError) as ex:
@@ -704,7 +709,7 @@ _switch: Switch | None = None
 
 def start_logging() -> Switch:
     """The process's one logging setup: every line to stderr, the start level from ``AMT_CONSOLE_LOG_LEVEL``, the switch
-    file from ``AMT_CONSOLE_LOG_SWITCH`` (default ``~/.amt-mcp/log-switch/amt-console``)."""
+    file from ``AMT_CONSOLE_LOG_SWITCH`` (default ``~/.config/log-switch/amt-console``)."""
     global _switch
     _switch = Switch("AMT_CONSOLE", package="amt_console").start()
     return _switch

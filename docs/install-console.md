@@ -237,7 +237,7 @@ defaults in the code are example values, so set every origin explicitly.
 | `AMT_CONSOLE_RP_ID` | `amt-console.example.com` | WebAuthn relying-party id: the console's host name, no scheme or port. | from `site.vars` |
 | `AMT_CONSOLE_DATA` | `/console-data` | Folder for passkeys, sessions, captures and the enrollment file. Created 0700 if missing; must be writable. | `/console-data` |
 | `AMT_CONSOLE_LOG_LEVEL` | `INFO` | Log level at start: `DEBUG`, `INFO` or `WARNING`. | not set |
-| `AMT_CONSOLE_LOG_SWITCH` | `~/.amt-mcp/log-switch/amt-console` | File that changes the log level while the console runs, see the README (Logs). | `/console-data/log-switch` |
+| `AMT_CONSOLE_LOG_SWITCH` | `~/.config/log-switch/amt-console` | File that changes the log level while the console runs, see the README (Logs). | `/console-data/log-switch` |
 | `AMT_CONSOLE_MCP_URL` | `https://amt.example.com/mcp` | amt-mcp's MCP endpoint. Its scheme and host:port also fix where handoff, upload and intake urls may point. | `${AMT_PUBLIC_BASE_URL}/mcp` |
 | `AMT_CONSOLE_VIEWER_ORIGIN` | `https://amt-viewer.example.com` | Origin of the viewer front; same format rule as `AMT_CONSOLE_ORIGIN`. | `${AMT_VIEWER_PUBLIC_BASE_URL}` |
 | `AMT_CONSOLE_SECRETS_CLI` | none (unset means no bearer can be read) | Path of vault-cli's `secrets.py`, run as a child process to read `amt-console-token`. | `/opt/vault-cli/services/secrets.py` |

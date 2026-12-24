@@ -179,7 +179,7 @@ One record per tool call, written to stderr by the `amt_mcp.calls` logger when t
 | `amt_mcp.session_log` | `redirection connect`, `failed` and `closed` for KVM, SOL and IDE-R. The lines sit outside `amt_kvm.py`, whose engine changes only with a test against a real host |
 | `amt_mcp.vault` | `vault <get, set, list or delete> key= outcome= ms=`, the entry's name and never its value |
 | `amt_mcp.gate` | `http method= route= status= ms=`, by route name, because a path can carry a one-time url's token. `/mcp` requests are DEBUG. Uvicorn's own access line is off for the same reason |
-| `amt_mcp.mirror`, `amt_mcp.serial` | a viewer request that was refused, by kind and status, and the end of a session. Never the path, the input or the stream |
+| `amt_mcp.mirror`, `amt_mcp.serial` | a viewer request, by kind and status: a refused one at INFO or WARNING, a served one at DEBUG. Also the end of a session. Never the path, the input or the stream |
 
 `tests/test_logging.py` pins each of these, with planted secrets read back at DEBUG.
 
@@ -787,7 +787,7 @@ All configuration is environment. None is secret except the vault CLI's own vari
 | `AMT_STATE_DIR` | `~/.amt-mcp` | each use | Holds `settings.json` and `handoffs/`. |
 | `AMT_SHOT_DIR` | `<tempdir>/amt-mcp-shots` | each use | Screenshot directory. |
 | `AMT_LOG_LEVEL` | `INFO` | start | Log level at start: `DEBUG`, `INFO` or `WARNING`. |
-| `AMT_LOG_SWITCH` | `~/.amt-mcp/log-switch/amt` | each request | File that changes the level while the server runs (README, Logs). |
+| `AMT_LOG_SWITCH` | `~/.config/log-switch/amt` | each request | File that changes the level while the server runs (README, Logs). |
 | `AMT_IMAGE_ROOT` | none | each use | Image root for IDE-R; overridden by a root stored with `amt_images set_root`. Unset: every mount is refused. |
 | `AMT_UPLOAD_MAX_BYTES` | 16 GiB | each use | Largest accepted image upload. |
 | `AMT_LOCAL_FRAMES`, `AMT_LOCAL_FRAMES_USER` | none, `jdoe` | tests only | Folder of local real frames and the account their tile shows (section 13). |

@@ -242,7 +242,8 @@ class Store:
         with self._lock:
             key = next((p for p in self._passkeys() if p["id"] == cid), None)       # ids are public; no secret to time
             if key is None:
-                log.warning("sign-in refused: passkey not enrolled id=%s", str(cid)[:22])
+                shown = cid[:22] if isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9_-]{16,}", cid) else "<invalid>"
+                log.warning("sign-in refused: passkey not enrolled id=%s", shown)      # the caller sends it: only an id's own characters are logged
                 raise AuthError("passkey_not_enrolled")
             try:
                 count = wa.verify_assertion(client_json, _b64_field(response, "authenticatorData"),

@@ -1183,7 +1183,7 @@ Every shortcut has an on-screen control.
 | `AMT_CONSOLE_RP_ID` | `amt-console.example.com` | WebAuthn relying-party id. Must be the origin's host or a registrable suffix of it, as WebAuthn requires. |
 | `AMT_CONSOLE_DATA` | `/console-data` | State folder: `passkeys.json`, `sessions.json`, `enroll.json`, `host-sessions.json`, `captures/`. Created 0700; must be writable. |
 | `AMT_CONSOLE_LOG_LEVEL` | `INFO` | Log level at start: `DEBUG`, `INFO` or `WARNING`. |
-| `AMT_CONSOLE_LOG_SWITCH` | `~/.amt-mcp/log-switch/amt-console` | File that changes the log level while the console runs, read on each request (README, Logs). |
+| `AMT_CONSOLE_LOG_SWITCH` | `~/.config/log-switch/amt-console` | File that changes the log level while the console runs, read on each request (README, Logs). |
 | `AMT_CONSOLE_MCP_URL` | `https://amt.example.com/mcp` | amt-mcp's MCP endpoint. Its origin is also the only origin handoff, upload and intake urls are accepted from. |
 | `AMT_CONSOLE_VIEWER_ORIGIN` | `https://amt-viewer.example.com` | The viewer front the relay fetches from (`scheme://host[:port]`); only control urls on exactly this origin are relayed. |
 | `AMT_CONSOLE_SECRETS_CLI` | none (unset) | Path to the vault CLI that returns the bearer (`<cli> get amt-console-token`, run with the current Python, 15 s timeout, empty stdin). Unset: every call fails with `console_bearer_unavailable`. |
