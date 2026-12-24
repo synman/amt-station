@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import re
 import secrets
 import threading
@@ -22,6 +23,8 @@ import urllib.parse
 
 import captures
 from images import UploadError
+
+log = logging.getLogger("amt_console.intake")
 
 INTAKE_PATH = re.compile(r"/intake/[A-Za-z0-9_-]{43}")
 UPSTREAM_TIMEOUT = 30.0
@@ -111,12 +114,14 @@ class Intakes:
             resp = conn.getresponse()
             status, body = resp.status, resp.read(ANSWER_BYTES)
         except (OSError, http.client.HTTPException) as ex:
+            log.warning("intake broke off error=%s", type(ex).__name__)
             return {"ok": False, "code": f"amt_mcp_unreachable:{type(ex).__name__}"}
         text = captures.mask_one_time_urls(body.decode("utf-8", "replace"))
         if status == 201:                                          # a stored reply is read before the echo check: a short value is a substring of {"stored": true, ...}
             try:
                 got = json.loads(text)
             except ValueError:
+                log.warning("intake answer is not JSON status=%d", status)
                 got = {}
             if isinstance(got, dict) and got.get("stored") is True:
                 return {"ok": True, "name": str(got.get("name", ""))[:200]}      # only the name goes back, never the body

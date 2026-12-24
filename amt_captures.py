@@ -12,6 +12,7 @@ encoded) is not listed.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import re
 import stat
@@ -25,6 +26,8 @@ import amt_handoff
 import amt_mirror
 import amt_serial
 import amt_tools
+
+log = logging.getLogger("amt_mcp.captures")
 
 _DEV = r"(?P<device>[a-z0-9][a-z0-9-]*)"
 # Name shapes, one per writer: amt_tools._create_private_png, amt_mirror.Mirror.record_start (after
@@ -42,7 +45,7 @@ MAX_LIMIT = 200
 def _plain_dir(path: Path, follow: bool) -> bool:
     try:
         st = os.stat(path) if follow else os.lstat(path)
-    except OSError:
+    except OSError:   # the answer is no
         return False
     return stat.S_ISDIR(st.st_mode)
 
@@ -70,7 +73,8 @@ def _scan(directory: Path, kinds: tuple[str, ...], busy: set[str]) -> list[dict[
                     continue
                 try:
                     st = entry.stat(follow_symlinks=False)
-                except OSError:
+                except OSError as ex:
+                    log.debug("capture skipped name=%s error=%s", entry.name, type(ex).__name__)
                     break
                 if not stat.S_ISREG(st.st_mode) or entry.path in busy:
                     break

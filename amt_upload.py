@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import os
 import re
 import secrets
@@ -36,6 +37,8 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 import amt_handoff
 import amt_vault
+
+log = logging.getLogger("amt_mcp.upload")
 
 ROUTE = "/uploads/{token}"
 INTAKE_ROUTE = "/intake/{token}"
@@ -117,6 +120,8 @@ def offer(dest: Path, size: int, sha256: str | None, check: Callable[[], str | N
 
 def _finish(o: _Offer, state: str, error: str | None, sha: str | None) -> None:
     o.state = state
+    log.log(logging.WARNING if error else logging.INFO, "upload %s name=%s bytes=%d error=%s", state, o.dest.name, o.got,
+            ":".join(error.split(":")[:2]) if error else "none")
     with _LOCK:
         _RESULTS.insert(0, {"name": o.dest.name, "state": state, "bytes": o.got, "sha256": sha,
                             "error": error, "at": int(time.time())})
@@ -204,6 +209,8 @@ def intake_offer(name: str) -> dict[str, Any]:
 
 
 def _intake_answer(status: int, text: str) -> Response:
+    """A refused intake. ``text`` is one of this module's own codes, never the value or the token."""
+    log.warning("intake refused status=%d reason=%s", status, text.split(":")[0])
     return PlainTextResponse(text, status_code=status, headers=_NO_STORE)
 
 
@@ -235,16 +242,17 @@ async def receive_intake(request: Request) -> Response:
             return _intake_answer(400, "value_empty")
         try:
             value = bytes(body).decode("utf-8")
-        except UnicodeDecodeError:
+        except UnicodeDecodeError:   # _intake_answer logs it
             return _intake_answer(400, "value_not_utf8")
         if any(c in value for c in "\r\n\x00"):
             return _intake_answer(400, "value_has_a_line_break_or_nul")
         try:
             await asyncio.to_thread(amt_vault.set_secret, o.name, value, _intake_notes(), INTAKE_EXPIRES)
-        except amt_vault.VaultError:
+        except amt_vault.VaultError:   # _intake_answer logs it
             return _intake_answer(503, f"vault_write_failed:{o.name}: nothing was stored")
-        except Exception as ex:   # noqa: BLE001 - the type only: its text could carry the value
+        except Exception as ex:   # noqa: BLE001 - the type only: its text could carry the value; _intake_answer logs it
             return _intake_answer(500, f"intake_failed:{type(ex).__name__}")
+        log.info("intake stored name=%s", o.name)
         return JSONResponse({"name": o.name, "stored": True}, status_code=201, headers=_NO_STORE)
     finally:                                  # consumed before any outcome is judged: one request only
         body = bytearray()

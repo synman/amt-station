@@ -66,7 +66,7 @@ def read_offered(client, flt: fleet.Fleet, key: str) -> dict:
     args = {"device": key, "class_name": OFFERED_CLASS, "operation": "get"}
     try:
         result = client.call("amt_wsman_get", args)
-    except mcp_client.McpError as ex:
+    except mcp_client.McpError as ex:   # the client logged it
         out["error"] = fleet.clip(str(ex), 300)
         return out
     flt.observe("amt_wsman_get", args, result.is_error, result.text)
@@ -84,6 +84,7 @@ def read_offered(client, flt: fleet.Fleet, key: str) -> dict:
     try:
         out["offered"] = offered_actions(available)
     except ValueError as ex:
+        log.warning("offered power states not understood device=%s", key)
         out["error"] = str(ex)
         return out
     if out["offered"] is None:
@@ -121,6 +122,7 @@ def run_sequence(steps: list[dict], run) -> dict:
             out.append({"tool": step["tool"], "sent": True, "reply": run(step["tool"], step["arguments"])})
         except mcp_client.McpError as ex:
             code = str(ex)
+            log.warning("sequence step not confirmed tool=%s reason=%s", step["tool"], code)
             # a call refused before it left (vault, validation) was not sent; a transport fault may or may not have been
             out.append({"tool": step["tool"], "sent": "unknown" if code.startswith("amt_mcp_") else False, "error": code})
     return {"steps": out}

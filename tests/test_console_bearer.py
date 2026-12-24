@@ -7,6 +7,7 @@ Every token here is a throwaway string; only SHA-256 digests are placed in the e
 import asyncio
 import hashlib
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -30,8 +31,7 @@ def _env(monkeypatch, caplog):
     monkeypatch.delenv(amt_gate.TRANSPORT_ENV, raising=False)
     caplog.set_level(logging.INFO, logger=LOGGER)
     yield
-    for handler in list(amt_gate.call_log.handlers):
-        amt_gate.call_log.removeHandler(handler)
+    amt_gate._switch = None
 
 
 def _refused(res):
@@ -39,7 +39,7 @@ def _refused(res):
 
 
 def _records(caplog):
-    return [r.getMessage() for r in caplog.records if r.name == LOGGER]
+    return [re.sub(r" ms=\d+", " ms=N", r.getMessage()) for r in caplog.records if r.name == LOGGER]
 
 
 def test_console_bearer_is_accepted_and_the_tool_runs():
@@ -94,12 +94,13 @@ def test_each_call_is_logged_with_its_principal_and_no_token_or_hash(caplog):
     with _client(_server_with_ping([])) as c:
         _call(c, "ping", CONSOLE_TOKEN)
         _call(c, "ping", TOKEN)
-        _call(c, "ping", OTHER_TOKEN)           # refused: no principal, no record
+        _call(c, "ping", OTHER_TOKEN)           # refused: no principal
         _call(c, "ping", CONSOLE_TOKEN)
     assert _records(caplog) == [
-        "tool=ping principal=console",
-        "tool=ping principal=shared",
-        "tool=ping principal=console",
+        "tool=ping principal=console outcome=ok ms=N",
+        "tool=ping principal=shared outcome=ok ms=N",
+        "tool=ping principal=none outcome=refused",
+        "tool=ping principal=console outcome=ok ms=N",
     ]
     everything = " ".join(f"{r.getMessage()} {r.args} {r.exc_text}" for r in caplog.records)
     for secret in (TOKEN, TOKEN_HASH, CONSOLE_TOKEN, CONSOLE_HASH, OTHER_TOKEN):
@@ -156,26 +157,18 @@ def test_console_hash_is_case_normalized(monkeypatch):
 def test_a_stdio_call_is_logged_as_stdio(monkeypatch, caplog):
     monkeypatch.setenv(amt_gate.TRANSPORT_ENV, "stdio")
     asyncio.run(_server_with_ping([]).call_tool("ping", {}))
-    assert _records(caplog) == ["tool=ping principal=stdio"]
+    assert _records(caplog) == ["tool=ping principal=stdio outcome=ok ms=N"]
 
 
-def test_configure_call_log_writes_the_record_to_stderr_once(capsys):
-    amt_gate.configure_call_log()
-    amt_gate.configure_call_log()
-    assert len(amt_gate.call_log.handlers) == 1
-    amt_gate.call_log.info("tool=ping principal=console")
-    captured = capsys.readouterr()
-    assert "tool=ping principal=console" in captured.err
-    assert captured.out == "", "stdout is the stdio MCP channel"
-
-
-def test_the_http_start_turns_the_call_log_on(monkeypatch):
+def test_the_http_start_turns_the_log_on_with_no_access_line(monkeypatch):
+    """Uvicorn's own access line would write a one-time url's token, and to stdout."""
     import uvicorn
 
-    monkeypatch.setattr(uvicorn.Server, "run", lambda self: None)
-    assert amt_gate.call_log.handlers == []
+    seen = []
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self: seen.append(self.config))
     assert amt_server.main(["--transport", "http"]) == 0
-    assert len(amt_gate.call_log.handlers) == 1
+    assert amt_gate._switch.package == "amt_mcp"
+    assert seen[0].access_log is False and seen[0].log_config is None
 
 
 @pytest.mark.parametrize("hostile", [
@@ -189,11 +182,10 @@ def test_a_hostile_tool_name_cannot_forge_a_log_record(hostile, monkeypatch, cap
     monkeypatch.setenv(amt_gate.TRANSPORT_ENV, "stdio")
     with pytest.raises(Exception):
         asyncio.run(_server_with_ping([]).call_tool(hostile, {}))
-    assert _records(caplog) == ["tool=<invalid-name> principal=stdio"]
+    assert _records(caplog) == ["tool=<invalid-name> principal=stdio outcome=failed ms=N error=ToolError"]
 
 
-def test_the_stdio_start_turns_the_call_log_on(monkeypatch):
+def test_the_stdio_start_turns_the_log_on(monkeypatch):
     monkeypatch.setattr(amt_server.mcp, "run", lambda transport: None)
-    assert amt_gate.call_log.handlers == []
     assert amt_server.main(["--transport", "stdio"]) == 0
-    assert len(amt_gate.call_log.handlers) == 1
+    assert amt_gate._switch.package == "amt_mcp"

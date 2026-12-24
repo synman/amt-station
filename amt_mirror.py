@@ -33,12 +33,14 @@ import html
 import http.server
 import io
 import json
+import logging
 import os
 import re
 import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -49,12 +51,15 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, StrictBool
 
+import amt_gate
 import amt_handoff
 import amt_registry
 import amt_tools
 import amt_vault
 import amt_write
 import amt_wsman
+
+log = logging.getLogger("amt_mcp.mirror")
 
 DEFAULT_BIND = "127.0.0.1"
 DEFAULT_PORT = 8766
@@ -126,6 +131,7 @@ def encode_mp4(raw: Path, end: float | None = None) -> Path:
              "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2:out_range=tv,format=yuv420p",
              "-c:v", "libx264", "-movflags", "+faststart", str(out)],
             capture_output=True, text=True, timeout=ENCODE_TIMEOUT_SECONDS, check=False)
+    log.info("ffmpeg exit=%d frames=%d", done.returncode, count)
     if done.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
         out.unlink(missing_ok=True)
         raise RuntimeError(f"ffmpeg_failed: {done.stderr.strip()[-300:]}")
@@ -215,6 +221,7 @@ class Mirror:
         try:
             while not self.stop.is_set():
                 began = time.time()
+                amt_gate.check_log_switch()
                 with self.io:   # one full frame, then cheap incremental updates (changed tiles)
                     if time.time() - self.last_input >= KVM_KEEPALIVE_SECONDS:
                         self.session._key(KEEPALIVE_KEYSYM, False)
@@ -238,9 +245,11 @@ class Mirror:
                 self.stop.wait(max(0.0, period - (time.time() - began)))
         except Exception as ex:   # noqa: BLE001 - reported by status; the engine never puts a secret in one
             self.error = f"{type(ex).__name__}:{ex}"
+            log.warning("mirror ended device=%s error=%s", self.device, type(ex).__name__)
         finally:
             with self.io:
                 self.session.close()
+            log.info("mirror closed device=%s frames=%d", self.device, self.seq)
             self.record_stop()
             with self.cond:
                 self.cond.notify_all()
@@ -257,6 +266,7 @@ class Mirror:
             self.recording = {"path": path, "fh": open(path, "ab"),
                               "times": open(path.with_suffix(".times"), "a"),
                               "frames": 0, "bytes": 0, "started": time.time()}
+            log.info("mirror recording started device=%s", self.device)
             return self._rec_info(self.recording)
 
     def record_stop(self) -> dict[str, Any] | None:
@@ -267,6 +277,7 @@ class Mirror:
             rec["fh"].close()
             rec["times"].close()
             info = self._rec_info(rec, ended=True)
+            log.info("mirror recording stopped device=%s", self.device)
             self.last_recording = {**info, "raw": info["path"], "encoding": "running"}
             thread = threading.Thread(target=self._encode, args=(rec["path"], time.time()),
                                       name=f"amt-mirror-encode-{self.device}", daemon=True)
@@ -280,6 +291,7 @@ class Mirror:
         try:
             mp4 = encode_mp4(raw, end)
         except Exception as ex:   # noqa: BLE001 - reported in status; ffmpeg output holds no secret
+            log.warning("recording not encoded device=%s error=%s", self.device, type(ex).__name__)
             update = {"encoding": f"failed: {ex}"[:400]}
         else:
             raw.unlink(missing_ok=True)
@@ -289,6 +301,7 @@ class Mirror:
             try:
                 update.update(amt_handoff.offer(mp4))
             except OSError as ex:
+                log.warning("recording not offered device=%s error=%s", self.device, type(ex).__name__)
                 update["url_error"] = f"{type(ex).__name__}: {ex}"[:200]
         with self.rec_lock:
             if self.last_recording is not None and self.last_recording.get("raw") == str(raw):
@@ -779,8 +792,15 @@ def _frame_ancestors() -> str:
 class _Handler(http.server.BaseHTTPRequestHandler):
     server_version = "amt-mirror"
 
-    def log_message(self, *args) -> None:   # never write request logs anywhere
+    def log_message(self, *args) -> None:   # http.server's own line holds the path, and the path holds the viewer's token
         pass
+
+    def _log_refusal(self, code: int) -> None:
+        """A refused or failed request, by viewer kind and status. The path is never logged."""
+        if code >= 400:
+            kind = {"m": "mirror", "s": "serial"}.get(self.path.split("/")[1:2][0] if self.path.startswith("/") else "", "none")
+            log.log(logging.WARNING if code >= 500 else logging.INFO, "viewer request refused kind=%s method=%s status=%d",
+                    kind, self.command, code)
 
     def end_headers(self) -> None:
         """Every response, page or not, tells the browser not to leak the token-bearing url in a
@@ -806,6 +826,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return mirror, control, "/".join(parts[3:])
 
     def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self._log_refusal(code)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -851,7 +872,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if rest == "power.json":
             try:
                 body = json.dumps(power_state(mirror.device)).encode()
-            except Exception as ex:   # noqa: BLE001 - AMT unreachable; no secret is ever in one
+            except Exception as ex:   # noqa: BLE001 - AMT unreachable; no secret is ever in one; _send logs it
                 return self._send(502, f"{type(ex).__name__}: {ex}".encode()[:300], "text/plain")
             return self._send(200, body, "application/json")
         if rest == "frame.jpg":
@@ -886,13 +907,13 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         """The JSON request body, or the (code, text) refusal."""
         try:
             length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
+        except ValueError:   # answered 411; _send logs it
             length = 0
         if not 0 < length <= MAX_INPUT_BYTES:
             return None, (413 if length else 411, b"body must be 1-65536 bytes")
         try:
             return json.loads(self.rfile.read(length)), None
-        except (ValueError, RecursionError):
+        except (ValueError, RecursionError):   # answered 400; _send logs it
             return None, (400, b"bad_body: not JSON")
 
     def _action(self, mirror: Mirror, run) -> None:
@@ -901,10 +922,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return self._send(*refused, "text/plain")
         try:
             out = run(mirror, body)
-        except ValueError as ex:
+        except ValueError as ex:   # answered 409; _send logs it
             return self._send(409, str(ex).encode(), "text/plain")
         except Exception as ex:   # noqa: BLE001 - AMT or TLS failure; the engine never puts a secret in one
+            log.warning("viewer action failed device=%s error=%s", mirror.device, type(ex).__name__)
             return self._send(502, f"{type(ex).__name__}: {ex}".encode()[:300], "text/plain")
+        log.info("viewer action done device=%s", mirror.device)
         return self._send(200, json.dumps(out).encode(), "application/json")
 
     def _input(self, mirror: Mirror) -> None:
@@ -913,15 +936,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return self._send(*refused, "text/plain")
         try:
             events = body["events"]
-        except (KeyError, TypeError):
+        except (KeyError, TypeError):   # answered 400; _send logs it
             return self._send(400, b'input_bad_body: expected {"events": [...]}', "text/plain")
         if not mirror.alive():
             return self._send(409, b"mirror_not_live", "text/plain")
         try:
             sent = send_input(mirror, events)
-        except ValueError as ex:
+        except ValueError as ex:   # answered 400; _send logs it, never the input
             return self._send(400, str(ex).encode(), "text/plain")
         except Exception as ex:   # noqa: BLE001 - a dead socket; the engine never puts a secret in one
+            log.warning("viewer input failed device=%s error=%s", mirror.device, type(ex).__name__)
             return self._send(502, type(ex).__name__.encode(), "text/plain")
         return self._send(200, json.dumps({"sent": sent}).encode(), "application/json")
 
@@ -948,11 +972,19 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
                                  + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n")
                 self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError, OSError):
-            pass   # the viewer went away
+        except (BrokenPipeError, ConnectionResetError, OSError) as ex:   # the viewer went away
+            log.debug("viewer stream ended device=%s error=%s", mirror.device, type(ex).__name__)
         finally:
             with _LOCK:
                 mirror.viewers -= 1
+
+
+class _Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address) -> None:
+        """A viewer that hangs up mid-answer is one line, not http.server's traceback on stderr."""
+        error = sys.exc_info()[1]
+        log.log(logging.DEBUG if isinstance(error, ConnectionError) else logging.WARNING,
+                "viewer request broke off error=%s", type(error).__name__)
 
 
 def _ensure_server(bind: str, port: int) -> tuple[str, int]:
@@ -969,7 +1001,7 @@ def _ensure_server(bind: str, port: int) -> tuple[str, int]:
         if live is not None and (_MIRRORS or serial_live):
             raise ValueError(f"viewer_server_in_use: pages are live at {_SERVER['bind']}:{_SERVER['port']}; "
                              "use that bind and port, or stop the live mirrors and terminals first")
-        httpd = http.server.ThreadingHTTPServer((bind, port), _Handler)   # bind first: a failure keeps the old one
+        httpd = _Server((bind, port), _Handler)   # bind first: a failure keeps the old one
         httpd.daemon_threads = True
         if live is not None:
             _SERVER.clear()
@@ -1020,8 +1052,8 @@ def _direct_urls(bind: str, port: int, token: str, device_ip: str, prefix: str) 
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                 s.connect((device_ip, 9))
                 hosts.append(s.getsockname()[0])
-        except OSError:
-            pass
+        except OSError as ex:
+            log.debug("no route toward the device for a direct url error=%s", type(ex).__name__)
     return [f"http://{h}:{port}/{prefix}/{token}/" for h in hosts]
 
 

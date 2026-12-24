@@ -80,7 +80,8 @@ class CaptureStore:
         for path in self.dir.glob("*.json"):
             try:
                 out.append(json.loads(path.read_text()))
-            except (OSError, ValueError):
+            except (OSError, ValueError) as ex:
+                log.warning("capture record unreadable error=%s", type(ex).__name__)
                 continue
         return out
 
@@ -111,7 +112,8 @@ class CaptureStore:
             self.sweep()
             try:
                 meta = json.loads(self._meta_path(cid).read_text())
-            except (OSError, ValueError):
+            except (OSError, ValueError) as ex:
+                log.info("capture not here error=%s", type(ex).__name__)
                 return None
             path = self.dir / f"{cid}.bin"
             if meta.get("status") != "ready" or not path.is_file():
@@ -152,6 +154,7 @@ class CaptureStore:
         try:
             resp = mcp_client.http_request(url, "GET", {"Accept": "*/*"}, None, FETCH_TIMEOUT)
         except mcp_client.McpError as ex:
+            log.warning("capture fetch failed reason=%s", ex)
             meta.update(status="failed", reason=str(ex))
             return
         try:
@@ -164,6 +167,7 @@ class CaptureStore:
             got, size = self._save(resp, target)
         except (OSError, http.client.HTTPException) as ex:
             target.unlink(missing_ok=True)
+            log.warning("capture fetch failed error=%s", type(ex).__name__)
             meta.update(status="failed", reason="too_large" if str(ex) == "too_large" else f"fetch_failed:{type(ex).__name__}")
             return
         finally:

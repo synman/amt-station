@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import re
 import secrets
 import threading
@@ -21,6 +22,8 @@ import time
 import urllib.parse
 
 import captures
+
+log = logging.getLogger("amt_console.images")
 
 UPLOAD_PATH = re.compile(r"/uploads/[A-Za-z0-9_-]{43}")
 CHUNK = 1 << 20
@@ -119,12 +122,14 @@ class Uploads:
             resp = conn.getresponse()
             status, ctype, body = resp.status, resp.getheader("Content-Type", ""), resp.read(ANSWER_BYTES)
         except (OSError, http.client.HTTPException) as ex:
+            log.warning("upload broke off sent=%d size=%d error=%s", sent, length, type(ex).__name__)
             return {"ok": False, "code": f"amt_mcp_unreachable:{type(ex).__name__}", "sent": None, "size_bytes": length}
         text = captures.mask_one_time_urls(body.decode("utf-8", "replace"))
         if status == 201:
             try:
                 got = json.loads(text) if ctype.startswith("application/json") else {}
             except ValueError:
+                log.warning("upload answer is not JSON status=%d", status)
                 got = {}
             if isinstance(got, dict) and isinstance(got.get("sha256"), str):
                 return {"ok": True, "name": str(got.get("name", ""))[:200], "bytes": got.get("bytes"), "sha256": got["sha256"]}

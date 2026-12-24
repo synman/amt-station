@@ -5,9 +5,12 @@ a traversal string, an absolute path or a wrong case is refused like any other u
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import yaml
+
+log = logging.getLogger("amt_mcp.skills")
 
 _HERE = Path(__file__).resolve().parent
 # An installed copy ships the folder under this app's own name: two servers in one venv must not share it.

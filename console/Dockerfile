@@ -13,7 +13,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
     && useradd --create-home --uid 10001 console
 
 WORKDIR /app
-COPY console/server.py console/auth.py console/captures.py console/embed.py console/fleet.py console/images.py console/intake.py console/mcp_client.py console/power.py console/webauthn_min.py ./
+COPY console/server.py console/auth.py console/captures.py console/embed.py console/fleet.py console/images.py console/intake.py console/mcp_client.py console/power.py console/webauthn_min.py amt_log_switch.py ./
 COPY console/pages ./pages
 COPY console/static ./static
 

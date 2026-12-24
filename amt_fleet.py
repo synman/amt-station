@@ -13,6 +13,7 @@ import asyncio
 import dataclasses
 import fcntl
 import hashlib
+import logging
 import os
 import socket
 import ssl
@@ -27,12 +28,15 @@ from amt_registry import Device
 from amt_tools import _require_confirmed
 from amt_write import ConfirmedParam
 
+log = logging.getLogger("amt_mcp.fleet")
+
 PIN_TIMEOUT = 10
 Probe = Callable[[str, int], str]
 
 
 def presented_pin(ip: str, port: int) -> str:
     """SHA-256 of the TLS leaf the server presents. Sends no credential."""
+    log.info("tls pin read host=%s port=%d", ip, port)
     ctx = ssl._create_unverified_context()
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     with socket.create_connection((ip, port), timeout=PIN_TIMEOUT) as raw:

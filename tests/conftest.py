@@ -1,5 +1,7 @@
 import pytest
 
+from host_guard import no_real_host  # noqa: F401 - on for every test
+
 
 @pytest.fixture(autouse=True)
 def _hermetic_amt_state(tmp_path_factory, monkeypatch):

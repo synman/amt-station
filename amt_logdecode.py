@@ -15,9 +15,12 @@ MeshCommander's event-log icons: below 8 is info, 8 to 15 is warning, 16 and up 
 """
 from __future__ import annotations
 
+import logging
 import struct
 from datetime import datetime, timezone
 from typing import Any
+
+log = logging.getLogger("amt_mcp.logdecode")
 
 SEVERITY = {0: "Unspecified", 1: "Monitor", 2: "Information", 4: "OK", 8: "Non-critical condition",
             16: "Critical condition", 32: "Non-recoverable condition"}
@@ -258,7 +261,8 @@ def audit_extended(event_key: int, ex: bytes) -> str | None:
             return f"From {policies[ex[0]]} to {policies[ex[1]]}"
         if event_key == 3001:
             return ("Success", "Failed 3 times")[ex[0]]
-    except (IndexError, struct.error):
+    except (IndexError, struct.error) as ex:
+        log.debug("audit data not decoded event=%d error=%s", event_key, type(ex).__name__)
         return None   # too short or out of range for its layout: the raw hex is still returned
     return None
 

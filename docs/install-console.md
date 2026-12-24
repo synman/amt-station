@@ -116,8 +116,8 @@ How amt-mcp checks it (`amt_gate.py`):
   refused, the console's included. (Over HTTP the server does not start without it.)
 - A refusal is an MCP tool error, never an HTTP 401 or 403. Its text is `this call requires the
   admin bearer token bearer header (Authorization: Bearer <token>); the call was refused and nothing ran`.
-- Each call that passes the gate is logged to stderr as `tool=<name> principal=shared` or
-  `tool=<name> principal=console`. The line never holds a token or a hash.
+- Each call is logged to stderr with `tool=<name> principal=shared` or `tool=<name> principal=console`, its
+  outcome and its time. A refused call says `principal=none outcome=refused`. The line never holds a token or a hash.
 
 Nothing in `deploy/amt_admin.py` creates the console's vault or its token. Do it by hand, once, with
 the vault-cli CLI `secrets.py`, using only the forms this repository already uses
@@ -236,6 +236,8 @@ defaults in the code are example values, so set every origin explicitly.
 | `AMT_CONSOLE_ORIGIN` | `https://amt-console.example.com` | The console's public origin, exactly as the browser shows it: `scheme://host[:port]`, no path, no trailing slash (a slash stops the console at start). Compared exactly with each POST's `Origin` and with the origin inside passkey data. | from `site.vars` |
 | `AMT_CONSOLE_RP_ID` | `amt-console.example.com` | WebAuthn relying-party id: the console's host name, no scheme or port. | from `site.vars` |
 | `AMT_CONSOLE_DATA` | `/console-data` | Folder for passkeys, sessions, captures and the enrollment file. Created 0700 if missing; must be writable. | `/console-data` |
+| `AMT_CONSOLE_LOG_LEVEL` | `INFO` | Log level at start: `DEBUG`, `INFO` or `WARNING`. | not set |
+| `AMT_CONSOLE_LOG_SWITCH` | `~/.amt-mcp/log-switch/amt-console` | File that changes the log level while the console runs, see the README (Logs). | `/console-data/log-switch` |
 | `AMT_CONSOLE_MCP_URL` | `https://amt.example.com/mcp` | amt-mcp's MCP endpoint. Its scheme and host:port also fix where handoff, upload and intake urls may point. | `${AMT_PUBLIC_BASE_URL}/mcp` |
 | `AMT_CONSOLE_VIEWER_ORIGIN` | `https://amt-viewer.example.com` | Origin of the viewer front; same format rule as `AMT_CONSOLE_ORIGIN`. | `${AMT_VIEWER_PUBLIC_BASE_URL}` |
 | `AMT_CONSOLE_SECRETS_CLI` | none (unset means no bearer can be read) | Path of vault-cli's `secrets.py`, run as a child process to read `amt-console-token`. | `/opt/vault-cli/services/secrets.py` |
@@ -565,11 +567,11 @@ Points that matter:
    docker logs --since 5m amt-mcp 2>&1 | grep 'principal=console'
    ```
 
-   Expect lines of the form `<time> amt_mcp.calls tool=amt_devices principal=console`, followed by
+   Expect lines of the form `<time> INFO amt_mcp.calls pid=<n> tool=amt_devices principal=console outcome=ok ms=<n>`, followed by
    `tool=amt_status principal=console` and the three session reads (`amt_mirror_link`,
    `amt_serial_link`, `amt_ider`) for each server. The Fleet poller reads only while a page is open.
-6. **Console log.** `docker logs amt-console` shows one `amt_console <METHOD> <path> <status>` line per
-   request and `amt_console.auth signed in id=...` for each sign-in. No `call not made:` lines.
+6. **Console log.** `docker logs amt-console` shows one `INFO amt_console pid=<n> <METHOD> <path> <status>` line per
+   request and `INFO amt_console.auth pid=<n> signed in id=...` for each sign-in. No `call not made:` lines.
 
 The KVM and SOL streams are first exercised when you start a mirror or terminal from the console, which
 opens a real session on a host. Do that deliberately; see [operators-guide.md](operators-guide.md).

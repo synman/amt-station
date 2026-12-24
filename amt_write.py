@@ -25,6 +25,7 @@ import base64
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import stat
@@ -49,6 +50,8 @@ import amt_wsman_write as ww
 from amt_tools import (ConfirmationRequired, DEFAULT_DEVICE, DeviceParam, _require_confirmed,
                        _session_lock, typed)
 from amt_wsman import WsmanError
+
+log = logging.getLogger("amt_mcp.write")
 
 __all__ = ["ConfirmationRequired", "WRITE_TOOL_SPECS"]
 
@@ -155,6 +158,7 @@ def power(action: str = DEFAULT_POWER_ACTION, device: str = DEFAULT_DEVICE,
         available = amt_wsman.get("CIM_AssociatedPowerManagementService", device=device,
                                   password=pw).get("AvailableRequestedPowerStates")
     except amt_wsman.WsmanFault:
+        log.info("offered power states not served device=%s", device)
         available = None
     offered = offered_power_actions(available)
     if offered is not None and action not in offered:
@@ -177,6 +181,7 @@ def power(action: str = DEFAULT_POWER_ACTION, device: str = DEFAULT_DEVICE,
         after = typed(amt_wsman.get("CIM_AssociatedPowerManagementService", device=device,
                                     password=pw)).get("PowerState")
     except WsmanError as ex:      # the reboot is already applied: a failed readback is not a failed tool
+        log.warning("power sent, readback failed device=%s error=%s", device, type(ex).__name__)
         result.update(readback="unavailable", readback_error=type(ex).__name__)
     else:
         result.update(readback="ok", power_state_after=amt_tools._label(amt_tools.POWER_STATES, after),
@@ -655,13 +660,15 @@ class _Mount:
             self.session.serve(self.stop)
         except Exception as ex:   # noqa: BLE001 - recorded, reported by status; nothing secret in it
             self.error = str(ex) if isinstance(ex, amt_kvm.AmtError) else type(ex).__name__
+            log.warning("media mount ended error=%s", self.error)
         finally:
             self.session.close()
+            log.info("media mount closed images=%d", len(self.media))
             for m in self.media:
                 try:
                     os.close(m.fd)
-                except OSError:
-                    pass
+                except OSError as ex:
+                    log.debug("image already closed error=%s", type(ex).__name__)
 
 
 _MOUNTS: dict[str, _Mount] = {}
@@ -680,7 +687,7 @@ def _load_settings() -> dict[str, Any]:
     path = _settings_path()
     try:
         return json.loads(path.read_text())
-    except FileNotFoundError:
+    except FileNotFoundError:   # no tool has set anything yet
         return {}
     except (OSError, ValueError) as ex:   # a corrupt file is reported, never silently ignored
         raise ValueError(f"amt_settings_file_unreadable:{path}:{type(ex).__name__}") from None
@@ -744,6 +751,7 @@ class _Fetch:
 
     def run(self) -> None:
         h = hashlib.sha256()
+        log.info("image download started name=%s host=%s", self.dest.name, urllib.parse.urlsplit(self.url).hostname)
         try:
             with urllib.request.urlopen(self.url, timeout=60) as resp, open(self.part, "wb") as out:
                 length = resp.headers.get("Content-Length")
@@ -757,8 +765,10 @@ class _Fetch:
                 raise ValueError(f"sha256_mismatch:got {self.sha}")
             os.replace(self.part, self.dest)
             self.state = "done"
+            log.info("image download done name=%s bytes=%d", self.dest.name, self.got)
         except Exception as ex:   # noqa: BLE001 - recorded and reported by list
             self.state, self.error = "failed", f"{type(ex).__name__}:{ex}"
+            log.warning("image download failed name=%s bytes=%d error=%s", self.dest.name, self.got, type(ex).__name__)
             self.part.unlink(missing_ok=True)
 
 
@@ -842,7 +852,7 @@ def _busy_reason(target: Path) -> str | None:
     """Why ``target`` must not change now: mounted on a host, being downloaded, or being uploaded."""
     try:
         st = os.stat(target)
-    except FileNotFoundError:
+    except FileNotFoundError:   # nothing there yet: only a download or an upload can hold the name
         st = None
     with _MOUNTS_LOCK:
         mounts = [(k, m) for k, m in _MOUNTS.items() if m.alive()]
@@ -850,7 +860,7 @@ def _busy_reason(target: Path) -> str | None:
         for media in mount.media:
             try:
                 held = os.fstat(media.fd)
-            except OSError:
+            except OSError:   # the mount closed it meanwhile
                 continue
             if st is not None and (held.st_dev, held.st_ino) == (st.st_dev, st.st_ino):
                 return f"mounted_on:{key}"

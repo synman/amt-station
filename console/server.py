@@ -42,6 +42,7 @@ import images
 import intake
 import mcp_client
 import power
+from amt_log_switch import Switch
 
 log = logging.getLogger("amt_console")
 
@@ -225,7 +226,7 @@ def make_handler(app: App):
             jar = http.cookies.SimpleCookie()
             try:
                 jar.load(self.headers.get("Cookie", ""))
-            except http.cookies.CookieError:
+            except http.cookies.CookieError:              # no session: log_request shows the refusal
                 return None
             morsel = jar.get(COOKIE)
             return morsel.value if morsel else None
@@ -249,7 +250,7 @@ def make_handler(app: App):
                 return None
             try:
                 length = int(self.headers.get("Content-Length", ""))
-            except ValueError:
+            except ValueError:                            # log_request shows the 411
                 self._error(411, "length_required")
                 return None
             if not 0 <= length <= MAX_BODY:
@@ -257,7 +258,7 @@ def make_handler(app: App):
                 return None
             try:
                 body = json.loads(self.rfile.read(length) or b"null")
-            except ValueError:
+            except ValueError:                            # log_request shows the 400
                 self._error(400, "bad_json")
                 return None
             if not isinstance(body, dict):
@@ -270,16 +271,17 @@ def make_handler(app: App):
 
         def _guarded(self, fn):
             """A fault in a handler is a 500 with no detail; the type goes to the log, never the message."""
+            check_log_switch()
             try:
                 fn()
-            except (BrokenPipeError, ConnectionResetError):
-                pass
+            except (BrokenPipeError, ConnectionResetError) as ex:
+                log.debug("browser went away error=%s", type(ex).__name__)
             except Exception as ex:  # noqa: BLE001 - fail closed on anything unforeseen
                 log.error("handler fault %s on %s", type(ex).__name__, loggable(urllib.parse.urlsplit(self.path).path))
                 try:
                     self._error(500, "internal")
-                except OSError:
-                    pass
+                except OSError as ex2:
+                    log.debug("500 not delivered error=%s", type(ex2).__name__)
 
         def do_GET(self):
             self._guarded(self._get)
@@ -350,7 +352,7 @@ def make_handler(app: App):
                 return self._error(404, "unknown_server")
             try:
                 state = app.embed.state(kind, key)
-            except embed.EmbedError as ex:
+            except embed.EmbedError as ex:                # log_request shows the status
                 return self._json(ex.status, {"error": ex.code, **ex.extra})
             # the page that minted this server's embed keys is open and polling, which keeps them alive; false tells it the frame's key is gone
             # (an idle limit, a console restart) so it mounts a fresh one. A boolean: the key itself is never in this reply.
@@ -384,7 +386,7 @@ def make_handler(app: App):
                 length = self.headers.get("Content-Length")
                 try:
                     size = int(length) if length is not None else 0
-                except ValueError:
+                except ValueError:                        # log_request shows the 411
                     return self._json(411, {"error": "length_required"}, EMBED_CORS)
                 ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
                 if not 0 <= size <= embed.MAX_BODY:
@@ -396,7 +398,7 @@ def make_handler(app: App):
                 args = {"accept": self.headers.get("Accept"), "last_event_id": self.headers.get("Last-Event-ID")}
             try:
                 up = app.embed.open(kind, key, method, rest, **args)
-            except embed.EmbedError as ex:
+            except embed.EmbedError as ex:                # log_request shows the status
                 return self._json(ex.status, {"error": ex.code, **ex.extra}, EMBED_CORS)
             try:
                 if up.stream:
@@ -409,7 +411,7 @@ def make_handler(app: App):
                     try:
                         why = up.relay(write, lambda: embed.client_closed(self.connection),
                                        alive=lambda: app.keys.check(ekey, kind, key))   # sign-out, session expiry and a restart end an open stream too
-                    except OSError as ex:
+                    except OSError as ex:                 # logged on the line after
                         why = f"write_failed:{type(ex).__name__}"
                     log.info("embed stream ended %s path=%s", why, loggable(path))
                     return
@@ -479,7 +481,7 @@ def make_handler(app: App):
                 return self._json(200, {"now": app.fleet.now(), "interval": app.fleet.interval, "server": entry})
             try:
                 self._json(200, fleet.past_captures(app.mcp, app.captures, key))
-            except mcp_client.McpError as ex:
+            except mcp_client.McpError as ex:             # the client logged it
                 code = str(ex)
                 self._json(502 if code.startswith("amt_mcp_") else 503, {"error": code})
 
@@ -528,7 +530,7 @@ def make_handler(app: App):
             if body is not None:
                 try:
                     handler(body)
-                except auth.AuthError as ex:
+                except auth.AuthError as ex:              # auth logged it, log_request shows the status
                     self._auth_refused(ex)
 
         def _authorized(self) -> bool:
@@ -552,13 +554,14 @@ def make_handler(app: App):
                 return refuse(415, "octet_stream_required")
             try:
                 length = int(self.headers.get("Content-Length", ""))
-            except ValueError:
+            except ValueError:                            # log_request shows the 411
                 return refuse(411, "length_required")
             if length <= 0:
                 return refuse(411, "length_required")
             try:
                 reply = app.uploads.stream(upload_id, length, self.rfile.read)
             except images.UploadError as ex:
+                log.warning("upload refused: %s", ex.code)
                 return refuse(ex.status, ex.code)
             log.info("upload streamed ok=%s", reply.get("ok"))
             if reply.get("ok") is not True:
@@ -576,11 +579,12 @@ def make_handler(app: App):
                 return refuse(415, "text_plain_required")
             try:
                 length = int(self.headers.get("Content-Length", ""))
-            except ValueError:
+            except ValueError:                            # log_request shows the 411
                 return refuse(411, "length_required")
             try:
                 reply = app.intakes.send(intake_id, length, self.rfile.read)
             except images.UploadError as ex:
+                log.warning("intake refused: %s", ex.code)
                 return refuse(ex.status, ex.code)
             log.info("intake relayed ok=%s", reply.get("ok"))
             if reply.get("ok"):
@@ -590,6 +594,7 @@ def make_handler(app: App):
         def _auth_refused(self, ex: auth.AuthError):
             code = ex.code.split(":")[0]
             status = {"passkey_not_enrolled": 403, "enroll_locked": 429, "too_many_pending": 429}.get(code, 400)
+            log.info("auth refused: %s", code)
             self._error(status, ex.code)                         # a fixed vocabulary: never a request value
 
         def _start_session(self, extra: dict):
@@ -694,8 +699,25 @@ def serve(app: App) -> ThreadingHTTPServer:
     return httpd
 
 
+_switch: Switch | None = None
+
+
+def start_logging() -> Switch:
+    """The process's one logging setup: every line to stderr, the start level from ``AMT_CONSOLE_LOG_LEVEL``, the switch
+    file from ``AMT_CONSOLE_LOG_SWITCH`` (default ``~/.amt-mcp/log-switch/amt-console``)."""
+    global _switch
+    _switch = Switch("AMT_CONSOLE", package="amt_console").start()
+    return _switch
+
+
+def check_log_switch() -> None:
+    """Follow the switch file, on each request. At most one stat a second."""
+    if _switch is not None:
+        _switch.check()
+
+
 def main() -> int:
-    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(name)s %(message)s")
+    start_logging()
     app = App(Config.from_env())
     if not app.auth.has_passkeys():
         log.warning("no passkey is enrolled: mint a code with deploy/amt_admin.py console enroll-code")

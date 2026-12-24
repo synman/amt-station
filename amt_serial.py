@@ -25,6 +25,7 @@ import base64
 import codecs
 import hmac
 import json
+import logging
 import re
 import secrets
 import socket
@@ -37,12 +38,15 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, StrictBool
 
+import amt_gate
 import amt_handoff
 import amt_redir
 import amt_registry
 import amt_tools
 import amt_vault
 import amt_wsman
+
+log = logging.getLogger("amt_mcp.serial")
 
 SCROLLBACK_BYTES = 256 * 1024      # kept per terminal; a viewer joining later gets this much
 PUMP_SECONDS = 0.05                # how long the reader holds the socket lock per read
@@ -89,6 +93,7 @@ class Terminal:
     def run(self) -> None:
         try:
             while not self.stop.is_set():
+                amt_gate.check_log_switch()
                 with self.io:
                     self.session.pump_once(time.time() + PUMP_SECONDS)
                     if time.time() - self.session.last_keepalive >= amt_redir.SOL_KEEPALIVE_SECONDS:
@@ -102,9 +107,11 @@ class Terminal:
                     self.stop.wait(0.002)
         except Exception as ex:   # noqa: BLE001 - reported by status; the engine never puts a secret in one
             self.error = f"{type(ex).__name__}:{ex}"
+            log.warning("serial terminal ended device=%s error=%s", self.device, type(ex).__name__)
         finally:
             with self.io:
                 self.session.close()
+            log.info("serial terminal closed device=%s bytes=%d", self.device, self.total)   # a count, never the stream
             self.record_stop()
             with self.cond:
                 self.cond.notify_all()
@@ -178,6 +185,7 @@ class Terminal:
             fh.flush()
             self.recording = {"path": str(path), "fh": fh, "t0": time.time(), "bytes": 0,
                               "decoder": codecs.getincrementaldecoder("utf-8")("replace")}
+            log.info("serial recording started device=%s", self.device)
             return self._rec_info(self.recording)
 
     def record_stop(self) -> dict[str, Any] | None:
@@ -194,13 +202,15 @@ class Terminal:
             tail = rec["decoder"].decode(b"", final=True)
             if tail and error is None:
                 rec["fh"].write(json.dumps([round(time.time() - rec["t0"], 6), "o", tail]) + "\n")
-        except OSError as ex:
+        except OSError as ex:   # logged below with the end of the recording
             error = error or f"{type(ex).__name__}: {ex}"
         finally:
             try:
                 rec["fh"].close()
-            except OSError as ex:
+            except OSError as ex:   # logged below
                 error = error or f"{type(ex).__name__}: {ex}"
+        log.log(logging.WARNING if error else logging.INFO, "serial recording ended device=%s bytes=%d error=%s",
+                self.device, rec["bytes"], error.split(":")[0] if error else "none")
         self.last_recording = {**self._rec_info(rec, ended=True), **({"error": error} if error else {})}
         return self.last_recording
 
@@ -215,7 +225,7 @@ class Terminal:
                     rec["fh"].write(json.dumps([round(time.time() - rec["t0"], 6), "o", text]) + "\n")
                     rec["fh"].flush()
                 rec["bytes"] += len(data)
-            except OSError as ex:
+            except OSError as ex:   # _end_recording logs it
                 self._end_recording(f"{type(ex).__name__}: {ex}")
 
     @staticmethod
@@ -226,6 +236,7 @@ class Terminal:
             try:
                 info.update(amt_handoff.offer(rec["path"]))
             except OSError as ex:
+                log.warning("serial recording not offered error=%s", type(ex).__name__)
                 info["url_error"] = f"{type(ex).__name__}: {ex}"[:200]
         return info
 
@@ -323,9 +334,10 @@ def handle_post(handler, term: Terminal, control: bool, rest: str) -> None:
         return handler._send(409, b"terminal_not_live", "text/plain")
     try:
         sent = term.send(raw)
-    except ValueError as ex:
+    except ValueError as ex:   # answered 409; _send logs it, never the input
         return handler._send(409, str(ex).encode(), "text/plain")
     except Exception as ex:   # noqa: BLE001 - a dead socket; the engine never puts a secret in one
+        log.warning("serial input failed device=%s error=%s", term.device, type(ex).__name__)
         return handler._send(502, type(ex).__name__.encode(), "text/plain")
     return handler._send(200, json.dumps({"sent": sent}).encode(), "application/json")
 
@@ -336,7 +348,7 @@ def _events(handler, term: Terminal) -> None:
     EventSource reconnect (Last-Event-ID) resumes where it left off."""
     try:
         offset = int(handler.headers.get("Last-Event-ID") or 0)
-    except ValueError:
+    except ValueError:   # a client's bad resume point starts at the beginning
         offset = 0
     handler.send_response(200)
     handler.send_header("Content-Type", "text/event-stream")
@@ -361,8 +373,8 @@ def _events(handler, term: Terminal) -> None:
                 handler.wfile.flush()
                 break
             handler.wfile.flush()
-    except (BrokenPipeError, ConnectionResetError, OSError):
-        pass   # the viewer went away
+    except (BrokenPipeError, ConnectionResetError, OSError) as ex:   # the viewer went away
+        log.debug("serial viewer ended device=%s error=%s", term.device, type(ex).__name__)
     finally:
         with _LOCK:
             term.viewers -= 1

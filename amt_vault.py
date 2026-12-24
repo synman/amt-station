@@ -7,10 +7,14 @@ caller that cannot resolve a credential fails closed.
 """
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+log = logging.getLogger("amt_mcp.vault")
 
 # The vault CLI (vault-cli's services/secrets.py), named by AMT_SECRETS_CLI; a container points it
 # at its mounted copy, with NVAULT_* naming a dedicated vault. Unset, every vault call fails closed. The
@@ -24,6 +28,19 @@ class VaultError(Exception):
     """Vault read failed. The message names the vault key, never a value or stderr."""
 
 
+def _run_cli(verb: str, key: str, args: list[str], **kwargs):
+    """Run the vault CLI once. ``args`` never holds a value: a value goes on ``input``. One log line per
+    call: the entry's name, the outcome and the time, never a value or the CLI's output."""
+    command, started, outcome = [sys.executable, _cli(), verb, *args], time.monotonic(), "failed"
+    try:
+        done = subprocess.run(command, capture_output=True, timeout=TIMEOUT_SECONDS, **kwargs)
+        outcome = "ok" if done.returncode == 0 else f"exit_{done.returncode}"
+        return done
+    finally:
+        log.log(logging.INFO if outcome == "ok" else logging.WARNING, "vault %s key=%s outcome=%s ms=%d",
+                verb, key, outcome, (time.monotonic() - started) * 1000)
+
+
 def _cli() -> str:
     if SECRETS is None:
         raise VaultError("vault_cli_unset:AMT_SECRETS_CLI")
@@ -35,12 +52,7 @@ def get_secret(key: str) -> str:
     if not key or not key.strip():
         raise VaultError("vault_key_missing")
     try:
-        out = subprocess.run(
-            [sys.executable, _cli(), "get", key],
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_SECONDS,
-        )
+        out = _run_cli("get", key, [key], text=True)
     except UnicodeDecodeError as ex:
         # Decode failures must not propagate: the exception text carries the
         # offending byte of the value. Name the key and the type only.
@@ -66,8 +78,7 @@ def vault_entries() -> dict[str, str]:
     """The entry NAMES in this server's vault (``secrets.py list``), each with the rest of its list
     line (the notes column, where the CLI prints one); never a value."""
     try:
-        out = subprocess.run([sys.executable, _cli(), "list"], capture_output=True, text=True,
-                             timeout=TIMEOUT_SECONDS)
+        out = _run_cli("list", "*", [], text=True)
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as ex:
         raise VaultError(f"vault_unavailable:list:{type(ex).__name__}") from None
     if out.returncode != 0:
@@ -98,9 +109,8 @@ def set_secret(key: str, value: str, notes: str, expires: str) -> None:
     """Store ``value`` under ``key``. The value goes to the CLI on stdin only, never argv or env, and
     the CLI's output is dropped. Raises VaultError naming the key, never the value."""
     try:
-        done = subprocess.run(
-            [sys.executable, _cli(), "set", key, "--expires", expires, "--notes", notes],
-            input=(value + "\n").encode("utf-8"), capture_output=True, timeout=TIMEOUT_SECONDS)
+        done = _run_cli("set", key, [key, "--expires", expires, "--notes", notes],
+                        input=(value + "\n").encode("utf-8"))
     except (OSError, subprocess.SubprocessError) as ex:
         raise VaultError(f"vault_unavailable:{key}:{type(ex).__name__}") from None
     if done.returncode != 0:
@@ -110,8 +120,7 @@ def set_secret(key: str, value: str, notes: str, expires: str) -> None:
 def delete_secret(key: str) -> None:
     """Delete the entry ``key``. Raises VaultError naming the key."""
     try:
-        done = subprocess.run([sys.executable, _cli(), "delete", key], capture_output=True,
-                              stdin=subprocess.DEVNULL, timeout=TIMEOUT_SECONDS)
+        done = _run_cli("delete", key, [key], stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as ex:
         raise VaultError(f"vault_unavailable:{key}:{type(ex).__name__}") from None
     if done.returncode != 0:

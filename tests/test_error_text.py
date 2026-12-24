@@ -213,7 +213,7 @@ def test_real_validators_raise_board_words_that_the_pattern_matches():
 
 
 def test_no_log_record_holds_a_planted_exception_text(stdio, caplog):
-    amt_gate.configure_call_log()
+    amt_gate.start_logging()
     caplog.set_level(logging.DEBUG)
     _call(_server_with("probe", _value_error), "probe")
     assert PLANTED not in caplog.text

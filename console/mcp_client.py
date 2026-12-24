@@ -14,11 +14,15 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import os
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
+
+log = logging.getLogger("amt_console.mcp_client")
 
 TOKEN_ENTRY = "amt-console-token"
 TIMEOUT_SECONDS = 15
@@ -84,6 +88,7 @@ class Vault:
             raise VaultError(f"vault_decode_error:{TOKEN_ENTRY}") from None
         except (OSError, subprocess.SubprocessError) as ex:
             raise VaultError(f"vault_unavailable:{TOKEN_ENTRY}:{type(ex).__name__}") from None
+        log.log(logging.INFO if out.returncode == 0 else logging.WARNING, "vault get key=%s exit=%d", TOKEN_ENTRY, out.returncode)
         value = out.stdout.rstrip("\n")
         if out.returncode != 0:
             raise VaultError(f"vault_miss:{TOKEN_ENTRY}")
@@ -128,7 +133,7 @@ def _rpc_message(body: str, content_type: str, rid: int) -> dict:
     for text in candidates:
         try:
             msg = json.loads(text)
-        except ValueError:
+        except ValueError:   # not a message: with none left the caller gets amt_mcp_bad_response
             continue
         if isinstance(msg, dict) and msg.get("id") == rid:
             return msg
@@ -140,7 +145,7 @@ def _json_value(text: str):
     no ``structuredContent``; this is where it becomes the structured value every caller reads. Text that is not JSON (an error) is None."""
     try:
         value = json.loads(text)
-    except ValueError:
+    except ValueError:   # plain text is a normal answer
         return None
     return value if isinstance(value, (dict, list)) else None
 
@@ -170,7 +175,19 @@ class Client:
             self._bearer = None
 
     def call(self, tool: str, arguments: dict) -> Result:
+        """Call one amt-mcp tool. One log line each: the tool, the outcome and the time, never an argument or a result."""
         arguments = validate_call(tool, arguments)
+        started = time.monotonic()
+        try:
+            result = self._exchange(tool, arguments)
+        except (McpError, VaultError) as ex:
+            log.warning("amt-mcp call tool=%s outcome=failed ms=%d error=%s", tool, (time.monotonic() - started) * 1000, ex)
+            raise
+        log.log(logging.WARNING if result.is_error else logging.INFO, "amt-mcp call tool=%s outcome=%s ms=%d", tool,
+                "tool_error" if result.is_error else "ok", (time.monotonic() - started) * 1000)
+        return result
+
+    def _exchange(self, tool: str, arguments: dict) -> Result:
         with self._lock:
             self._rid += 1
             rid = self._rid

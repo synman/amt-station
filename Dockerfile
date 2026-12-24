@@ -27,7 +27,7 @@ RUN pip install --no-cache-dir "mcp[skills]==${MCP_VERSION}" "pillow==${PILLOW_V
     && useradd --create-home --uid 10001 amt
 
 WORKDIR /app
-COPY amt_server.py amt_gate.py amt_registry.py amt_vault.py amt_parity.py amt_kvm.py amt_wsman.py amt_tools.py amt_wsman_write.py amt_redir.py amt_write.py amt_logdecode.py amt_mirror.py amt_serial.py amt_handoff.py amt_upload.py amt_fleet.py amt_identity.py amt_captures.py amt_skills.py ./
+COPY amt_server.py amt_gate.py amt_registry.py amt_vault.py amt_parity.py amt_kvm.py amt_wsman.py amt_tools.py amt_wsman_write.py amt_redir.py amt_write.py amt_logdecode.py amt_mirror.py amt_serial.py amt_handoff.py amt_upload.py amt_fleet.py amt_identity.py amt_captures.py amt_log_switch.py amt_session_log.py amt_skills.py ./
 COPY skills ./skills
 COPY vendor ./vendor
 

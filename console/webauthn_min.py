@@ -12,12 +12,15 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import struct
 from dataclasses import dataclass
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
+
+log = logging.getLogger("amt_console.webauthn_min")
 
 ALG_ES256 = -7
 FLAG_UP, FLAG_UV, FLAG_AT, FLAG_ED = 0x01, 0x04, 0x40, 0x80

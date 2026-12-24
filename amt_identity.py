@@ -11,6 +11,7 @@ argument, a result, a log line or an exception here.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from typing import Annotated, Any, Literal
 
@@ -21,6 +22,8 @@ import amt_upload
 import amt_vault
 from amt_tools import _require_confirmed
 from amt_write import USER_NAME, ConfirmedParam
+
+log = logging.getLogger("amt_mcp.identity")
 
 USER_INFIX = "-amt-user-"
 RFB_SUFFIX = "-rfb"
@@ -112,6 +115,7 @@ def identity_manage(action: str, name: str) -> dict[str, Any]:
         if not _allowed_for_intake(devices, name):
             raise ValueError(f"identity_name_not_allowed:{name}: it must be an entry a registered server "
                              "names, <amt_vault_key>-rfb, or <device>-amt-user-<name> for a registered device")
+        log.info("identity intake opened name=%s", name)
         return amt_upload.intake_offer(name)
     if action == "remove":
         users = _named(devices).get(name)
@@ -125,6 +129,7 @@ def identity_manage(action: str, name: str) -> dict[str, Any]:
             raise ValueError(f"identity_not_console_entry:{name}: only an entry entered through the intake "
                              "can be removed here; a main-vault entry is removed from the main vault")
         amt_vault.delete_secret(name)
+        log.info("identity removed name=%s", name)
         return {"removed": name}
     raise ValueError(f"unknown_identity_manage_action:{action!r}")
 

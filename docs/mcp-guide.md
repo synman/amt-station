@@ -63,6 +63,8 @@ The server is one process. Tool calls arrive on `/mcp` (port 8765 by default). L
 | `amt_wsman.py` | The read-only WS-MAN client: pinned HTTPS connection, manual Digest, Get, Enumerate/Pull, allowlisted record readers, response parsing, credential redaction (`is_secret_name`, `redact_text`). `transport()` is the one function that touches the network. |
 | `amt_wsman_write.py` | The WS-MAN write path: Put, Create, Delete, general method Invoke, reference parameters, vaulted secret fields, secret-name refusal. Reuses `amt_wsman.transport`, so the pin and the one-attempt rule apply. |
 | `amt_kvm.py` | The KVM engine: TLS connect, the redirection Digest handshake, RFB decode (RAW and RLE), framebuffer grabs (full and incremental), keyboard and pointer input, PNG writing. Treated as proven; change it only with a test against a real host. |
+| `amt_session_log.py` | `LoggedSession`: the log lines of a KVM, SOL or IDE-R session, mixed in by the pinned session classes. |
+| `amt_log_switch.py` | The logging setup and the switch file. The management console ships the same file. |
 | `amt_redir.py` | The SOL and IDE-R engines. Subclasses of the KVM session for the handshake only (`SolSession`, `IderSession`), the `pinned()` factory, and the SCSI responder that serves read-only images. |
 | `amt_tools.py` | The read tools `amt_status`, `amt_screenshot`, `amt_inventory`, `amt_logs`, `amt_settings`, `amt_wsman_get`; the composite tools `amt_remote_logon` / `amt_remote_logoff`; the screen classifier and OCR gate; `InFlight`; the per-device session lock; the private screenshot directory. |
 | `amt_write.py` | The eight write tools `amt_power`, `amt_set_next_boot`, `amt_console_input`, `amt_sol`, `amt_ider`, `amt_images`, `amt_configure`, `amt_wsman_invoke`, plus the IDE-R mount registry and the persisted settings file. |
@@ -159,13 +161,27 @@ export AMT_BEARER_SHA256="$(<command that prints the token> \
 
 ### The call log
 
-One record per call that passed the gate, written to stderr by the `amt_mcp.calls` logger:
+One record per tool call, written to stderr by the `amt_mcp.calls` logger when the call ends:
 
 ```
-<asctime> amt_mcp.calls tool=<name> principal=<shared|console|stdio>
+<asctime> <LEVEL> amt_mcp.calls pid=<n> tool=<name> principal=<shared|console|stdio> outcome=ok ms=<n>
+<asctime> WARNING amt_mcp.calls pid=<n> tool=<name> principal=<...> outcome=<failed|cancelled> ms=<n> error=<type>
+<asctime> WARNING amt_mcp.calls pid=<n> tool=<name> principal=none outcome=refused
 ```
 
-`stdio` appears when the transport is stdio. The record carries no token, no hash and no arguments. The tool name is client-supplied and is logged before MCPServer validates it, so only a name matching `[A-Za-z0-9_.\-]{1,64}` is written; anything else is logged as `<invalid-name>` (a newline cannot forge a second record). `configure_call_log()` is idempotent and is called from `main()`. A refused call is not logged.
+`stdio` appears when the transport is stdio. The record carries no token, no hash, no arguments and no error text, only the error's type, because the text can quote a refused argument. The tool name is client-supplied and is logged before MCPServer validates it, so only a name matching `[A-Za-z0-9_.\-]{1,64}` is written; anything else is logged as `<invalid-name>` (a newline cannot forge a second record). At DEBUG a call also has an `outcome=started` line.
+
+`start_logging()`, called once from `main()`, is the only logging setup. It is `amt_log_switch.Switch`: every logger here is under `amt_mcp`, the root logger stays at WARNING, and `check_log_switch()` re-reads the switch file on each request, tool call and turn of a viewer's loop, with at most one `stat` a second. Other lines worth knowing:
+
+| Logger | Line |
+|---|---|
+| `amt_mcp.wsman` | `wsman device= operation= class= outcome=<ok, fault or failed> ms=`, one per envelope, never its content |
+| `amt_mcp.session_log` | `redirection connect`, `failed` and `closed` for KVM, SOL and IDE-R. The lines sit outside `amt_kvm.py`, whose engine changes only with a test against a real host |
+| `amt_mcp.vault` | `vault <get, set, list or delete> key= outcome= ms=`, the entry's name and never its value |
+| `amt_mcp.gate` | `http method= route= status= ms=`, by route name, because a path can carry a one-time url's token. `/mcp` requests are DEBUG. Uvicorn's own access line is off for the same reason |
+| `amt_mcp.mirror`, `amt_mcp.serial` | a viewer request that was refused, by kind and status, and the end of a session. Never the path, the input or the stream |
+
+`tests/test_logging.py` pins each of these, with planted secrets read back at DEBUG.
 
 ### Allowed hosts and DNS-rebinding protection
 
@@ -770,6 +786,8 @@ All configuration is environment. None is secret except the vault CLI's own vari
 | `AMT_DEVICES_FILE` | none (= built-in registry) | each call | JSON devices file that replaces the built-in registry; re-read when it changes. |
 | `AMT_STATE_DIR` | `~/.amt-mcp` | each use | Holds `settings.json` and `handoffs/`. |
 | `AMT_SHOT_DIR` | `<tempdir>/amt-mcp-shots` | each use | Screenshot directory. |
+| `AMT_LOG_LEVEL` | `INFO` | start | Log level at start: `DEBUG`, `INFO` or `WARNING`. |
+| `AMT_LOG_SWITCH` | `~/.amt-mcp/log-switch/amt` | each request | File that changes the level while the server runs (README, Logs). |
 | `AMT_IMAGE_ROOT` | none | each use | Image root for IDE-R; overridden by a root stored with `amt_images set_root`. Unset: every mount is refused. |
 | `AMT_UPLOAD_MAX_BYTES` | 16 GiB | each use | Largest accepted image upload. |
 | `AMT_LOCAL_FRAMES`, `AMT_LOCAL_FRAMES_USER` | none, `jdoe` | tests only | Folder of local real frames and the account their tile shows (section 13). |
@@ -869,14 +887,14 @@ Composite-tool abort reasons are a structured result, not an error; they are in 
 ## 13. Testing
 
 ```bash
-pip install pytest pytest-xdist httpx pillow playwright
+pip install pytest pytest-xdist pytest-timeout httpx pillow playwright
 python3 -m playwright install chromium     # only for the console's browser tests
 python3 -m pytest                          # whole suite
 python3 -m pytest tests                    # the server only
 python3 -m pytest -n 0 tests/test_mirror.py   # one process, one file
 ```
 
-`pyproject.toml` sets `addopts = "-n auto --dist worksteal"`, so pytest runs on every core with pytest-xdist; `-n 0` runs in one process. `-p no:xdist` fails with "unrecognized arguments", because the addopts still carry `-n`. `tests/` collected 1591 tests when this guide was written (`python3 -m pytest tests --collect-only -q -n 0`); `console/tests/` collected another 1354. **No test contacts an AMT host.** Every AMT conversation is faked at one seam: `amt_wsman.transport` or `_open_connection` for WS-MAN, `FakeKvm` / `FakeSol` / `FakeIder` for the redirection engines, a dict or a fake vault CLI child process for the vault. `tests/conftest.py` keeps `AMT_STATE_DIR` and `AMT_SHOT_DIR` in temporary directories and removes `AMT_PUBLIC_BASE_URL`, so a test opts in to handoffs explicitly.
+`pyproject.toml` sets `addopts = "-n auto --dist worksteal"`, so pytest runs on every core with pytest-xdist; `-n 0` runs in one process. `-p no:xdist` fails with "unrecognized arguments", because the addopts still carry `-n`. `tests/` collected 1591 tests when this guide was written (`python3 -m pytest tests --collect-only -q -n 0`); `console/tests/` collected another 1354. **No test contacts an AMT host.** Every AMT conversation is faked at one seam: `amt_wsman.transport` or `_open_connection` for WS-MAN, `FakeKvm` / `FakeSol` / `FakeIder` for the redirection engines, a dict or a fake vault CLI child process for the vault. `tests/conftest.py` keeps `AMT_STATE_DIR` and `AMT_SHOT_DIR` in temporary directories and removes `AMT_PUBLIC_BASE_URL`, so a test opts in to handoffs explicitly. Below every fake, `tests/host_guard.py` drops the deployment's `AMT_*` settings, so no real vault CLI is named, and refuses any connection off this machine; a refused one fails its test. A test that hangs is ended after 600 s (pytest-timeout).
 
 | Suite | What it covers |
 |-------|----------------|

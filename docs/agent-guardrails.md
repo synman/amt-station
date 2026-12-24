@@ -11,8 +11,8 @@ The full text of every guardrail `AGENTS.md` carries as a one-line constraint: t
 - **Only the token's SHA-256 is ever configured** (`AMT_BEARER_SHA256`). The raw token is
   never stored, logged, put in env/argv/compose/image, or accepted in plaintext.
 - **A second bearer for the management console** (`AMT_CONSOLE_BEARER_SHA256`, same form). Either
-  valid bearer runs a call; every gated call is logged as `tool=<name> principal=<shared|console>`
-  (`amt_gate.call_log`), never a token or hash. Unset or malformed console hash: fleet only. The
+  valid bearer runs a call; every call is logged with `tool=<name> principal=<shared|console>`, its outcome and time,
+  (`amt_gate.call_log`), never a token, hash, argument or error text. Unset or malformed console hash: fleet only. The
   shared hash unresolvable still refuses every token. Never add a principal check to a tool body.
 - **One KVM session at a time.** AMT allows one KVM session per host. An IDE-R mount runs
   alongside KVM (verified live 2026-10-18), and a SOL session runs alongside KVM (verified live 2026-10-19: the serial terminal and the display mirror both live). Every open is paired

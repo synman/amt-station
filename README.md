@@ -102,6 +102,30 @@ one dated label and pushes them to `SHIPYARD_REGISTRY`, and Watchtower rolls bot
 `latest` moves. To roll back, restore `src/` first when it changed, then move `latest` back for both images. Steps:
 [operators-guide.md, section 13](docs/operators-guide.md#13-deploying-an-update).
 
+## Logs
+
+Both servers write every line to standard error, so in Docker `docker logs amt-mcp` and `docker logs amt-console` show them.
+From the log alone you can tell what the server did: one line per tool call with its name, outcome and time, and one per call to a
+managed host, to the vault or from the console to amt-mcp. No line holds a password, a one-time url, typed input or a serial stream.
+
+| Setting | amt-mcp | amt-console |
+|---|---|---|
+| Level at start: `DEBUG`, `INFO` (default) or `WARNING` | `AMT_LOG_LEVEL` | `AMT_CONSOLE_LOG_LEVEL` |
+| The switch file, read while the server runs | `AMT_LOG_SWITCH` | `AMT_CONSOLE_LOG_SWITCH` |
+| The switch file with that setting absent | `~/.amt-mcp/log-switch/amt` | `~/.amt-mcp/log-switch/amt-console` |
+| The switch file in `deploy/compose.yaml` | `/data/state/log-switch` | `/console-data/log-switch` |
+
+Write a level into the file and the next request follows it. Delete the file and the start level is back. Nothing restarts:
+
+```bash
+docker exec amt-mcp sh -c 'echo DEBUG > "$AMT_LOG_SWITCH"'     # more detail
+docker exec amt-mcp sh -c 'rm "$AMT_LOG_SWITCH"'               # back to the start level
+```
+
+A raised level ends by itself 60 minutes after the file was written, or at `DEBUG until=2030-01-01T12:00:00Z`. A bare level moves this
+server only. `DEBUG amt_mcp.wsman` moves one module, and a library moves only when its line names it. Do not name a library in a
+shared log: its detail can hold headers, urls and an error's text.
+
 ## Repository layout
 
 | Path | What |
@@ -127,12 +151,12 @@ The version of record is `__version__` in `amt_server.py`, plain semver `MAJOR.M
 ## Tests
 
 ```bash
-pip install pytest pytest-xdist httpx pillow playwright
+pip install pytest pytest-xdist pytest-timeout httpx pillow playwright
 python3 -m playwright install chromium
 python3 -m pytest              # every core (pytest-xdist); -n 0 runs one process
 ```
 
-About 2,950 tests, a few minutes on a laptop. No AMT host is contacted: AMT is mocked.
+About 2,950 tests, a few minutes on a laptop. No AMT host is contacted: AMT is mocked, and `tests/host_guard.py` refuses any connection that leaves the machine and fails the test that tried.
 
 ## Status
 

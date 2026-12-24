@@ -414,7 +414,9 @@ def test_the_log_of_an_upload_names_no_url_and_no_file(me, fake_amt, amt, caplog
     caplog.set_level(logging.DEBUG)
     uid = mint(me).json()["structured"]["upload_id"]
     stream(me, uid, BODY)
-    assert "/uploads/" not in caplog.text and "new.iso" not in caplog.text and "127.0.0.1" not in caplog.text
+    assert "/uploads/" not in caplog.text and "127.0.0.1" not in caplog.text
+    console_lines = " ".join(r.getMessage() for r in caplog.records if r.name.startswith("amt_console"))     # amt-mcp, in this process too, may name its image
+    assert "upload streamed ok=True" in console_lines and "new.iso" not in console_lines
 
 
 # -- the busy refusals are the tool's own, and the console passes them verbatim --------------------------------------------------------

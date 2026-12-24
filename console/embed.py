@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import http.client
+import logging
 import queue
 import re
 import secrets
@@ -38,6 +39,8 @@ import urllib.parse
 import captures
 import fleet
 import mcp_client
+
+log = logging.getLogger("amt_console.embed")
 
 # kind -> (tool, key of the list a default-device status answers with, url prefix)
 KINDS = {"mirror": ("amt_mirror_link", "mirrors", "m"), "serial": ("amt_serial_link", "terminals", "s")}
@@ -157,7 +160,7 @@ def mask(data: bytes, tokens, ctype: str) -> bytes:
         data = data.replace(token.encode(), b"[withheld]")
     try:
         return captures.mask_one_time_urls(data.decode("utf-8")).encode("utf-8")
-    except UnicodeDecodeError:
+    except UnicodeDecodeError:   # an image or a font holds no url
         return data
 
 
@@ -195,14 +198,15 @@ class Upstream:
                         try:
                             chunks.put(chunk, timeout=1.0)
                             break
-                        except queue.Full:
+                        except queue.Full:   # the browser is slow: wait for room
                             continue
                     if not chunk:
                         return
-            except (OSError, http.client.HTTPException, ValueError, AttributeError):   # AttributeError: the response was closed under it
+            except (OSError, http.client.HTTPException, ValueError, AttributeError) as ex:   # AttributeError: the response was closed under it
+                log.debug("relay read ended error=%s", type(ex).__name__)
                 try:
                     chunks.put_nowait(b"")
-                except queue.Full:
+                except queue.Full:   # the reader stops on its own check
                     pass
 
         reader = threading.Thread(target=pump, name="amt-console-embed-relay", daemon=True)
@@ -211,7 +215,7 @@ class Upstream:
             while True:
                 try:
                     chunk = chunks.get(timeout=wait)
-                except queue.Empty:
+                except queue.Empty:   # nothing new: look whether the browser is still there
                     if client_gone():
                         return "browser_gone"
                     chunk = None
@@ -229,8 +233,8 @@ class Upstream:
             if sock is not None:
                 try:
                     sock.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
+                except OSError as ex:
+                    log.debug("relay socket already closed error=%s", type(ex).__name__)
             reader.join(timeout=2.0)
 
 
@@ -358,5 +362,5 @@ def client_closed(sock) -> bool:
     try:
         readable, _, _ = select.select([sock], [], [], 0)
         return bool(readable) and sock.recv(1, socket.MSG_PEEK) == b""
-    except (OSError, ValueError):
+    except (OSError, ValueError):   # a dead socket is the answer yes
         return True

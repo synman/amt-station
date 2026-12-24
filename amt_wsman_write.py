@@ -15,6 +15,7 @@ already masks password-named fields).
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, NamedTuple
 from xml.sax.saxutils import escape, quoteattr
@@ -23,6 +24,8 @@ import amt_registry
 import amt_vault
 import amt_wsman
 from amt_wsman import WsmanError
+
+log = logging.getLogger("amt_mcp.wsman_write")
 
 A_PUT = "http://schemas.xmlsoap.org/ws/2004/09/transfer/Put"
 A_CREATE = "http://schemas.xmlsoap.org/ws/2004/09/transfer/Create"
@@ -130,6 +133,7 @@ class _Target:
             clean = amt_wsman.redact_text(str(ex), [self.password, *secrets_])
             if clean == str(ex):
                 raise
+            log.warning("write fault text scrubbed of a credential device=%s", self.dev.key)
             raise type(ex)(clean) from None
 
 

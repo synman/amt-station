@@ -53,7 +53,7 @@ def _write_json(path: Path, obj: object) -> None:
 def _read_json(path: Path, default: object) -> object:
     try:
         return json.loads(path.read_text())
-    except FileNotFoundError:
+    except FileNotFoundError:   # nothing stored yet
         return default
 
 

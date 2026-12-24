@@ -23,6 +23,7 @@ Full text, mechanisms and live-verification notes for each: `docs/agent-guardrai
 - **The write path is separate from the read path.** Put/Create/Delete/Invoke live in `amt_wsman_write.py` and are reached only from `amt_write.py`; no read module imports a write module. A credential-named field is never a caller-supplied write value.
 - **`amt_power` never defaults to a hard reset and refuses a state AMT does not offer.** `amt_set_next_boot` accepts only allowlisted targets and never echoes a Get. Every write tool is `destructiveHint: true`.
 - **Never rename, delete or overwrite a mounted, downloading or uploading image.**
+- **No log line holds a password, a one-time url, typed console input or a serial stream.** Log ids, counts, outcomes and error types; loggers sit under `amt_mcp` or `amt_console`, `amt_log_switch.py` is the only logging setup, and a new outside call gets its line and its test (`tests/test_logging.py`).
 - **`amt_kvm.py` is the proven engine;** change it only with a test against the real host.
 - **One-time urls are the only handoff:** screenshots, recordings and casts via `amt_handoff.py`, uploads and intake via `amt_upload.py`, viewers via their tokens. Fetching a capture never joins a name onto a path. The HTTP servers never write to stdout. xterm.js is vendored, never loaded from a CDN. Behind nginx, streams need `X-Accel-Buffering: no`.
 

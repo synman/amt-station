@@ -13,6 +13,7 @@ applied in ``connect`` (``pinned``), before the Digest answer is sent.
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 import socket
 import struct
@@ -21,6 +22,9 @@ import time
 from typing import NamedTuple
 
 import amt_kvm
+from amt_session_log import LoggedSession
+
+log = logging.getLogger("amt_mcp.redir")
 
 START_SOL = bytes([0x10, 0x00, 0x00, 0x00, 0x53, 0x4F, 0x4C, 0x20])     # "SOL "
 START_IDER = bytes([0x10, 0x00, 0x00, 0x00, 0x49, 0x44, 0x45, 0x52])    # "IDER"
@@ -45,12 +49,15 @@ def pinned(cls, dev, password: str):
     BEFORE any byte (or the Digest answer) is sent. No pin means no connection."""
     pin = dev.tls_leaf_sha256
 
-    class Pinned(cls):
+    class Pinned(LoggedSession, cls):
+        log_device = dev.key
+
         def connect(self):
             super().connect()
             fingerprint = getattr(self, "cert_fp", None) or ""
             if not pin or not hmac.compare_digest(fingerprint, pin):
                 self.close()
+                log.warning("redirection refused device=%s reason=tls_pin", dev.key)
                 raise amt_kvm.AmtError("tls_leaf_pin_mismatch" if pin else "tls_leaf_unpinned_refused")
 
     return Pinned(dev.amt_ip, dev.kvm_port, pw=password)
@@ -83,9 +90,9 @@ class _Redir(amt_kvm.KvmSession):
         self.s.settimeout(max(0.05, min(1.0, deadline - time.time())))
         try:
             chunk = self.s.recv(65536)
-        except socket.timeout:
+        except socket.timeout:   # nothing to read in this wait
             return 0
-        except OSError:
+        except OSError:          # _fail logs it and raises
             self._fail("redir_socket_error")
         if not chunk:
             self._fail("redir_socket_closed_by_amt")

@@ -537,7 +537,7 @@ Rules:
 
 All four are on the server's tabs, are plain reads when they say so, and are never read on a timer or for a paused server (the **Read** control is greyed with the reason).
 
-**Logs.** Choose **Event log** or **Audit log**, optional **Since (UTC)** and **Until (UTC)** (ISO-8601; no zone means UTC), a severity filter (the filter is on the page only), then **Read**; **Newer** / **Older** page through (1 to 500 records). Each page is a fresh read of the whole log. Event records carry a readable description, source and severity; audit records carry the application, event, the initiator and decoded extended data, with the raw codes beside them. The counts line separates "fetched", "undated" and "undecodable", so an empty page can be told from an empty log. A time filter drops records written before the AMT clock was set. **The audit log is the host-side record of who did what to AMT**; amt-mcp's own call log (section 14) names the tool and the caller but not the server or the outcome.
+**Logs.** Choose **Event log** or **Audit log**, optional **Since (UTC)** and **Until (UTC)** (ISO-8601; no zone means UTC), a severity filter (the filter is on the page only), then **Read**; **Newer** / **Older** page through (1 to 500 records). Each page is a fresh read of the whole log. Event records carry a readable description, source and severity; audit records carry the application, event, the initiator and decoded extended data, with the raw codes beside them. The counts line separates "fetched", "undated" and "undecodable", so an empty page can be told from an empty log. A time filter drops records written before the AMT clock was set. **The audit log is the host-side record of who did what to AMT**; amt-mcp's own log (section 14) names the tool, the caller and the outcome, and each call it made to a server.
 
 **Inventory.** **Read** gives chassis, baseboard, BIOS, processors, memory and storage media (`chassis`, `baseboard`, `bios`, `processors`, `memory`, `storage_media`, `physical_media`). A class the host does not expose is listed as unavailable rather than failing. **Export JSON** saves what you read.
 
@@ -635,7 +635,7 @@ Initial installation is in [install-mcp.md](install-mcp.md) and [install-console
 
    ```bash
    dc ps                                      # both services "running", not "restarting"
-   docker logs --tail 30 amt-mcp 2>&1         # a Uvicorn line naming port 8765, no traceback
+   docker logs --tail 30 amt-mcp 2>&1         # "amt-mcp listening on" naming port 8765, no traceback
    docker logs --tail 30 amt-console 2>&1
    ```
 
@@ -662,13 +662,15 @@ The image pins its base by tag (`python:3.12.7-slim-bookworm`) and does not vers
 
 There is no built-in alerting, no health endpoint and no metric. What you have:
 
-**amt-mcp's call log.** Every call that passes the bearer gate writes one line to the container's standard error:
+**amt-mcp's call log.** Every tool call writes one line to the container's standard error when it ends:
 
 ```
-2026-10-22 11:04:05,123 amt_mcp.calls tool=amt_status principal=console
+2026-10-22 11:04:05,123 INFO amt_mcp.calls pid=1 tool=amt_status principal=console outcome=ok ms=2140
 ```
 
-The format is `<time> amt_mcp.calls tool=<name> principal=<shared|console|stdio>`. `shared` is an agent or script using the shared bearer; `console` is the management console; `stdio` is a local stdio run with no bearer. A tool name that is not a plain identifier is logged as `<invalid-name>`. There is no token, hash, device, argument or outcome in it. A call refused for a bad bearer is not logged here (the refusal comes first). Uvicorn's own request lines (`POST /mcp ... 200`) appear in the same stream.
+`shared` is an agent or script using the shared bearer; `console` is the management console; `stdio` is a local stdio run with no bearer. A failed call is a WARNING with `outcome=failed` and the error's type. A call refused for a bad bearer is a WARNING with `principal=none outcome=refused`. A tool name that is not a plain identifier is logged as `<invalid-name>`. There is no token, hash or argument in it. Beside it, `amt_mcp.wsman` and `amt_mcp.session_log` name the server, the operation and the outcome of each call to a host, and `amt_mcp.gate` names each download, upload and intake request by route.
+
+**More detail, with no restart.** `docker exec amt-mcp sh -c 'echo DEBUG > "$AMT_LOG_SWITCH"'`, and the same for `amt-console` with `AMT_CONSOLE_LOG_SWITCH`. It ends by itself after 60 minutes, or when you delete the file. All forms: the README, Logs.
 
 ```bash
 docker logs --since 1h amt-mcp 2>&1 | grep 'amt_mcp.calls'
@@ -679,7 +681,7 @@ The `2>&1` is required: the call log is on standard error, and `docker logs` kee
 
 To see which host a power action hit and what AMT did, read that host's **audit log** (section 10), not the container log.
 
-**The console's access log.** `docker logs amt-console 2>&1` shows lines like `2026-10-22 11:04:05,456 amt_console GET /api/fleet 200`. Embed keys, upload ids and intake ids in paths are replaced with `<key>` and `<id>`; no cookie, bearer, one-time URL or value is logged. Warnings (for example an enrollment code withdrawn after wrong attempts) go to the same stream.
+**The console's access log.** `docker logs amt-console 2>&1` shows lines like `2026-10-22 11:04:05,456 INFO amt_console pid=1 GET /api/fleet 200`. Embed keys, upload ids and intake ids in paths are replaced with `<key>` and `<id>`; no cookie, bearer, one-time URL or value is logged. Warnings (for example an enrollment code withdrawn after wrong attempts) go to the same stream.
 
 **Health checks you can run.**
 

@@ -206,7 +206,8 @@ class Fleet:
             return {}
         try:
             data = json.loads(self.state_path.read_text())
-        except (OSError, ValueError):
+        except (OSError, ValueError) as ex:
+            log.info("no sessions record read error=%s", type(ex).__name__)
             return {}
         return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, (int, float))} if isinstance(data, dict) else {}
 
@@ -265,6 +266,7 @@ class Fleet:
             if res.is_error or not isinstance(obj, dict) or not isinstance(obj.get("devices"), list):
                 raise mcp_client.McpError(clip(res.text or "amt_devices_failed", 300) if res.is_error else "amt_devices_bad_result")
         except mcp_client.McpError as ex:
+            log.warning("server list not read error=%s", type(ex).__name__)
             with self._lock:
                 self.devices_error = clip(str(ex), 600)
             return
@@ -301,7 +303,8 @@ class Fleet:
         name = self.devices.get(key, {}).get("amt_vault_key")
         try:
             res = self.mcp.call("amt_identities", {"device": key})
-        except mcp_client.McpError:
+        except mcp_client.McpError as ex:
+            log.warning("identity stamp not read device=%s error=%s", key, type(ex).__name__)
             return None
         obj = result_object(res)
         if res.is_error or not isinstance(obj, dict):

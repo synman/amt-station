@@ -23,10 +23,14 @@ Configuration (all environment, none secret):
     AMT_ALLOWED_HOSTS     comma-separated extra Host names accepted behind an ingress.
     AMT_PUBLIC_BASE_URL   scheme://host[:port] clients reach the server at; turns on one-time
                           download urls for files tools write (``amt_handoff``).
+    AMT_LOG_LEVEL         the log level at start: DEBUG, INFO (default) or WARNING.
+    AMT_LOG_SWITCH        the file that changes the level while the server runs, default
+                          ``~/.amt-mcp/log-switch/amt`` (``amt_log_switch``).
 """
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 
@@ -51,15 +55,17 @@ from amt_gate import (
     TRANSPORT_ENV,
     BearerContextMiddleware,
     GatedMCPServer,
-    configure_call_log,
     configured_hash,
     is_stdio_transport,
+    start_logging,
 )
+
+log = logging.getLogger("amt_mcp.server")
 
 # This app's version-of-record, semver, bumped by hand with every change to a serving module
 # (hooks/version_bump_gate.py enforces the bump). build_server passes it as MCPServer(version=...),
 # which is what initialize reports. Never derive it from a library or package metadata.
-__version__ = "1.2.3"
+__version__ = "1.3.0"
 
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -187,7 +193,8 @@ def main(argv: list[str] | None = None) -> int:
 
     os.environ[TRANSPORT_ENV] = args.transport
     # stderr only: stdout is the stdio MCP channel. Every transport logs its calls.
-    configure_call_log()
+    start_logging()
+    log.info("amt-mcp %s starting transport=%s", __version__, args.transport)
     if args.transport == "stdio":
         mcp.run(transport="stdio")
         return 0
@@ -205,7 +212,10 @@ def main(argv: list[str] | None = None) -> int:
     host = os.environ.get("AMT_BIND_HOST", DEFAULT_BIND_HOST)
     port = int(os.environ.get("AMT_PORT", DEFAULT_PORT))
     app = build_http_app(mcp, os.environ.get("AMT_ALLOWED_HOSTS", ""))
-    uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info")).run()
+    # Uvicorn sets up no logging of its own: its access line would write a one-time url's token, and
+    # to stdout. BearerContextMiddleware logs each request by route name instead.
+    log.info("amt-mcp listening on %s:%d", host, port)
+    uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_config=None, access_log=False)).run()
     return 0
 
 

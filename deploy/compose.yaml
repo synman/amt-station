@@ -60,6 +60,7 @@ services:
       AMT_DEFAULT_DEVICE: ${AMT_DEFAULT_DEVICE:?set in site.vars}   # the server a call that names none acts on
       AMT_STATE_DIR: /data/state
       AMT_SHOT_DIR: /data/state/shots
+      AMT_LOG_SWITCH: /data/state/log-switch                       # write DEBUG into it to see more, delete it to go back; no restart
       AMT_IMAGE_ROOT: /iso
       AMT_SECRETS_CLI: /opt/vault-cli/services/secrets.py
       NVAULT_VAULT_PATH: /vault/amt-mcp.vault
@@ -108,6 +109,7 @@ services:
       # because the console fetches handoff urls only from the origin it calls.
       AMT_CONSOLE_MCP_URL: ${AMT_PUBLIC_BASE_URL:?set in site.vars}/mcp
       AMT_CONSOLE_DATA: /console-data
+      AMT_CONSOLE_LOG_SWITCH: /console-data/log-switch             # as AMT_LOG_SWITCH, for the console
       AMT_CONSOLE_IDLE_HOURS: "12"
       AMT_CONSOLE_CAPTURE_HOURS: "24"
       AMT_CONSOLE_SECRETS_CLI: /opt/vault-cli/services/secrets.py

@@ -186,7 +186,7 @@ def test_sdk_log_never_quotes_a_tool_error(caplog):
     original = sdk.level
     sdk.setLevel(logging.INFO)  # the SDK's own INFO line is what must stay silent
     try:
-        amt_gate.configure_call_log()
+        amt_gate.start_logging()
         caplog.set_level(logging.DEBUG)
         with _serving(srv.build_http_app(_probe_server([]))) as url:
             result = _run(url, "auto", TOKEN, lambda c: c.call_tool("probe_fail", {}))

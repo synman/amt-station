@@ -14,10 +14,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import http.client
+import logging
 import os
 import re
 import secrets
 import ssl
+import time
 import uuid
 import xml.etree.ElementTree as ET
 from typing import Any, Iterable
@@ -25,6 +27,8 @@ from xml.sax.saxutils import escape, quoteattr
 
 import amt_registry
 import amt_vault
+
+log = logging.getLogger("amt_mcp.wsman")
 
 # The device a call that names none acts on; a deployment sets AMT_DEFAULT_DEVICE to one of its own keys.
 DEFAULT_DEVICE = os.environ.get("AMT_DEFAULT_DEVICE") or "my-server-1"
@@ -277,7 +281,33 @@ def transport(device: amt_registry.Device, xml: str, password: str | None = None
     rotated password must not be hammered into an AMT account lockout). A SOAP Fault
     delivered with a 4xx/5xx status is returned as text so ``parse`` can raise it with the
     fault's own reason. ``password`` lets a caller resolve the vault once for many calls.
+
+    Each call is one log line: the device, the operation, the class, the outcome and the time.
+    Never the envelope or the answer, since both can carry a credential.
     """
+    operation, cls = _logged_call(xml)
+    started = time.monotonic()
+    try:
+        text = _post_envelope(device, xml, password)
+    except Exception as ex:
+        reason = str(ex) if isinstance(ex, (WsmanError, amt_vault.VaultError)) else type(ex).__name__
+        log.warning("wsman device=%s operation=%s class=%s outcome=failed ms=%d error=%s", device.key, operation, cls,
+                    (time.monotonic() - started) * 1000, reason)
+        raise
+    log.info("wsman device=%s operation=%s class=%s outcome=%s ms=%d", device.key, operation, cls,
+             "fault" if re.search(r"<(\w+:)?Fault[\s>]", text) else "ok", (time.monotonic() - started) * 1000)
+    return text
+
+
+def _logged_call(xml: str) -> tuple[str, str]:
+    """``(operation, class)`` from an envelope's own header, as plain identifiers."""
+    found = (re.search(rf"<{tag}>[^<]*/([A-Za-z0-9_]{{1,80}})</{tag}>", xml) for tag in ("a:Action", "w:ResourceURI"))
+    operation, cls = (m.group(1) if m else "unknown" for m in found)
+    return operation, cls
+
+
+def _post_envelope(device: amt_registry.Device, xml: str, password: str | None) -> str:
+    """The exchange behind ``transport``."""
     pw = resolve_password(device, password)
     data = xml.encode("utf-8")
     base = {"Content-Type": "application/soap+xml;charset=UTF-8", "Connection": "close"}

@@ -24,6 +24,7 @@ import contextlib
 import hmac
 import io
 import json
+import logging
 import os
 import re
 import secrets
@@ -48,6 +49,9 @@ import amt_logdecode
 import amt_registry
 import amt_vault
 import amt_wsman
+from amt_session_log import LoggedSession
+
+log = logging.getLogger("amt_mcp.tools")
 
 DEFAULT_DEVICE = amt_wsman.DEFAULT_DEVICE
 # Every tool takes the target host the same way: one optional ``device``, defaulting to AMT_DEFAULT_DEVICE.
@@ -117,6 +121,7 @@ class _Reads:
     def _fault(self, cls: str, ex: amt_wsman.WsmanFault) -> None:
         if not self.tolerant:
             raise ex
+        log.info("class not served device=%s class=%s", self.device, cls)
         if cls not in self.unavailable:
             self.unavailable.append(cls)
         self.reasons[cls] = str(ex)[:200]
@@ -124,14 +129,14 @@ class _Reads:
     def get(self, cls: str) -> dict[str, Any]:
         try:
             return typed(amt_wsman.get(cls, device=self.device, password=self.password))
-        except amt_wsman.WsmanFault as ex:
+        except amt_wsman.WsmanFault as ex:   # _fault logs it
             self._fault(cls, ex)
             return {}
 
     def enum(self, cls: str) -> list[dict[str, Any]]:
         try:
             items, truncated = amt_wsman.enumerate_(cls, device=self.device, password=self.password)
-        except amt_wsman.WsmanFault as ex:
+        except amt_wsman.WsmanFault as ex:   # _fault logs it
             self._fault(cls, ex)
             return []
         if truncated and cls not in self.truncated:
@@ -233,7 +238,7 @@ def _private_shot_dir() -> Path:
     d = _shot_dir()
     try:
         st = os.lstat(d)
-    except FileNotFoundError:
+    except FileNotFoundError:            # the first run makes it
         d.parent.mkdir(parents=True, exist_ok=True)
         os.mkdir(d, 0o700)
         st = os.lstat(d)
@@ -265,12 +270,15 @@ def _pinned_kvm_session(dev: amt_registry.Device, password: str):
     """
     pin = dev.tls_leaf_sha256
 
-    class Pinned(amt_kvm.KvmSession):
+    class Pinned(LoggedSession, amt_kvm.KvmSession):
+        log_device = dev.key
+
         def connect(self):
             super().connect()
             fingerprint = getattr(self, "cert_fp", None) or ""
             if not hmac.compare_digest(fingerprint, pin):
                 self.close()
+                log.warning("kvm refused device=%s reason=tls_pin", dev.key)
                 raise amt_kvm.AmtError("tls_leaf_pin_mismatch")
 
     return Pinned(dev.amt_ip, dev.kvm_port, pw=password)
@@ -441,7 +449,7 @@ def decode_audit_record(b64: str) -> dict[str, Any]:
 def _safe_hex(b64: Any) -> str | None:
     try:
         return base64.b64decode(b64).hex()
-    except Exception:
+    except Exception:   # the record is already counted as undecodable by the caller
         return None
 
 
@@ -507,7 +515,8 @@ def logs(kind: str = "event", since: str | None = None, until: str | None = None
     for index, b64 in enumerate(raw_records):
         try:
             row = decode(b64)
-        except Exception:  # one bad record must not hide the rest; it is reported, not dropped
+        except Exception as ex:  # one bad record must not hide the rest; it is reported, not dropped
+            log.info("log record not decoded device=%s index=%d error=%s", device, index, type(ex).__name__)
             row = {"epoch": None, "timestamp": None, "decoded": False, "raw_hex": _safe_hex(b64)}
         row["index"] = index
         rows.append(row)
@@ -1035,6 +1044,7 @@ def _ocr_tesseract(fb: bytes, width: int, height: int) -> list[Fragment]:
     proc = subprocess.run([exe, "stdin", "stdout", "--psm", "6" if console else "11", "tsv"],
                           input=buf.getvalue(),
                           capture_output=True, timeout=TESSERACT_TIMEOUT, check=False)
+    log.info("tesseract exit=%d bytes=%d", proc.returncode, len(proc.stdout))   # never the text it read
     if proc.returncode != 0:
         raise OcrError("tesseract_failed")
     out = []
@@ -1044,7 +1054,7 @@ def _ocr_tesseract(fb: bytes, width: int, height: int) -> list[Fragment]:
             continue
         try:
             left, top, bw, bh, conf = (float(v) for v in f[6:11])
-        except ValueError:
+        except ValueError:   # a header or a torn row holds no fragment
             continue
         if conf >= TESSERACT_MIN_CONFIDENCE:
             out.append(Fragment(f[11].strip(), (left + bw / 2) / w2, (top + bh / 2) / h2))
@@ -1065,6 +1075,7 @@ def ocr_fragments(fb: bytes | None, width: int, height: int) -> tuple[str, list[
         try:
             return name, run(fb, width, height)
         except OcrUnavailable:
+            log.debug("ocr backend not here name=%s", name)
             continue
     raise OcrUnavailable("no_ocr_backend")
 
@@ -1207,7 +1218,8 @@ def _frame_parts(frame: Any) -> tuple[bytes | None, int, int] | None:
             with Image.open(io.BytesIO(bytes(frame))) as im:
                 rgb = im.convert("RGB")
                 return rgb.tobytes(), rgb.width, rgb.height
-        except Exception:  # unreadable PNG or no Pillow: the frame is unidentified
+        except Exception as ex:  # unreadable PNG or no Pillow: the frame is unidentified
+            log.warning("frame not readable error=%s", type(ex).__name__)
             return None
     if all(hasattr(frame, a) for a in ("fb", "width", "height")):   # before the tuple: a NamedTuple has both
         return frame.fb, int(frame.width), int(frame.height)
@@ -1242,8 +1254,10 @@ def _ocr_markers(fb: bytes | None, width: int, height: int, user: str) -> dict[s
     try:
         backend, frags = ocr_fragments(fb, width, height)
     except OcrUnavailable:
+        log.warning("ocr unavailable")
         return {**out, "ocr_problem": "ocr_unavailable"}
-    except Exception:
+    except Exception as ex:
+        log.warning("ocr failed error=%s", type(ex).__name__)
         return {**out, "ocr_problem": "ocr_failed"}
     out["ocr_backend"] = backend
     if not frags:
@@ -1454,6 +1468,7 @@ def _power_state(device: str, amt_password: str) -> int | None:
         got = typed(amt_wsman.get("CIM_AssociatedPowerManagementService", device=device,
                                   password=amt_password))
     except amt_wsman.WsmanFault:
+        log.info("power state not served device=%s", device)
         return None
     code = got.get("PowerState")
     return code if isinstance(code, int) else None
@@ -1493,6 +1508,7 @@ def _attach_screenshot(out: dict[str, Any], session, dev: amt_registry.Device, o
         try:
             out["screenshot"] = _result_frame(session, dev, out_dir)
         except Exception as ex:  # the result stands even if the evidence frame cannot be taken
+            log.warning("evidence screenshot failed device=%s error=%s", dev.key, type(ex).__name__)
             out["screenshot_error"] = type(ex).__name__
     return out
 

@@ -208,6 +208,8 @@ All configuration is environment. None of it is secret.
 | `AMT_DEVICES_FILE` | unset | Devices file that replaces the built-in registry. |
 | `AMT_STATE_DIR` | `~/.amt-mcp` | Settings (`settings.json`, holding the image root and recording folder set by tools) and the `handoffs/` folder. |
 | `AMT_SHOT_DIR` | `<temp dir>/amt-mcp-shots` | Screenshot folder, created mode 0700. A symlink or a folder owned by another user is refused. |
+| `AMT_LOG_LEVEL` | `INFO` | Log level at start: `DEBUG`, `INFO` or `WARNING`. |
+| `AMT_LOG_SWITCH` | `~/.amt-mcp/log-switch/amt` | File that changes the log level while the server runs, see the README (Logs). It must be a path the server can read; `deploy/compose.yaml` puts it in the state folder. |
 | `AMT_IMAGE_ROOT` | unset | Folder `amt_ider` serves `.iso` and `.img` images from. A root set by `amt_images set_root` takes precedence. Unset and none set: mounts are refused (`ider_image_root_unset`). |
 | `AMT_UPLOAD_MAX_BYTES` | 16 GiB | Largest image `amt_images upload` accepts. An upload also needs 1 GiB free on the image volume. |
 | `AMT_VIEWER_PUBLIC_BASE_URL` | unset | Public base URL of the front for the mirror and serial pages. The viewer's front url is listed first only when the viewer was started with `bind` set to `0.0.0.0`. |
@@ -374,7 +376,7 @@ Run these in `/srv/amt-mcp` as the deploy user unless noted.
 
 ### 6.3 What the compose file sets
 
-For reference, `amt-mcp` runs with `user: DEPLOY_UID:DEPLOY_GID`, `HOME=/data`, `AMT_BIND_HOST=0.0.0.0`, `AMT_PORT=8765`, `AMT_DEVICES_FILE=/config/devices.json`, `AMT_STATE_DIR=/data/state`, `AMT_SHOT_DIR=/data/state/shots`, `AMT_IMAGE_ROOT=/iso`, `AMT_SECRETS_CLI=/opt/vault-cli/services/secrets.py`, `NVAULT_VAULT_PATH=/vault/amt-mcp.vault` and `NVAULT_MASTER_KEY_FILE=/vault/amt-mcp.key`, plus the values from `site.vars`. Mounts: `./data` to `/data`, `./iso` to `/iso`, `./vault` to `/vault` read-write, `./config` to `/config`, `./vault-cli` to `/opt/vault-cli/services` read-only. Ports are published on the host loopback only: `127.0.0.1:8765` and `127.0.0.1:8766`. Nothing listens on the LAN; the proxy in the next section is the only way in.
+For reference, `amt-mcp` runs with `user: DEPLOY_UID:DEPLOY_GID`, `HOME=/data`, `AMT_BIND_HOST=0.0.0.0`, `AMT_PORT=8765`, `AMT_DEVICES_FILE=/config/devices.json`, `AMT_STATE_DIR=/data/state`, `AMT_SHOT_DIR=/data/state/shots`, `AMT_LOG_SWITCH=/data/state/log-switch`, `AMT_IMAGE_ROOT=/iso`, `AMT_SECRETS_CLI=/opt/vault-cli/services/secrets.py`, `NVAULT_VAULT_PATH=/vault/amt-mcp.vault` and `NVAULT_MASTER_KEY_FILE=/vault/amt-mcp.key`, plus the values from `site.vars`. Mounts: `./data` to `/data`, `./iso` to `/iso`, `./vault` to `/vault` read-write, `./config` to `/config`, `./vault-cli` to `/opt/vault-cli/services` read-only. Ports are published on the host loopback only: `127.0.0.1:8765` and `127.0.0.1:8766`. Nothing listens on the LAN; the proxy in the next section is the only way in.
 
 Two behaviours follow from those mounts:
 
@@ -496,13 +498,13 @@ Run these from your client, in order. Each one builds on the last.
 3. **`amt_identities`.** Success: every entry the servers need shows `status: "present"`. A `missing` entry means every call to that server fails.
 4. **`amt_status` with `device: "my-server-1"`.** Several WS-MAN requests, one authenticated attempt each. Success: power state, AMT version, `provisioning.control_mode` (expect `admin_control_mode`), redirection states and the user-consent policy. This proves the vault read, the admin password and the pin. `unavailable` may list classes the host does not expose; that is not a failure.
 
-The call log. Every call that passes the bearer check writes one line to stderr (visible with `docker logs amt-mcp` in Docker):
+The call log. Every tool call writes one line to stderr when it ends (visible with `docker logs amt-mcp` in Docker):
 
 ```text
-2026-10-22 11:00:00,123 amt_mcp.calls tool=amt_status principal=shared
+2026-10-22 11:00:00,123 INFO amt_mcp.calls pid=1 tool=amt_status principal=shared outcome=ok ms=2140
 ```
 
-The format is `<time> amt_mcp.calls tool=<name> principal=<shared|console>`; a stdio run logs `principal=stdio`. It never contains a token, a hash or an argument. A call refused for a missing bearer is refused before this line is written, so it leaves no entry. A tool name that is not a plain identifier is logged as `<invalid-name>`.
+A stdio run logs `principal=stdio`. A failed call is a WARNING with `outcome=failed` and the error's type. A call refused for a missing bearer is a WARNING with `principal=none outcome=refused`. The line never contains a token, a hash or an argument. A tool name that is not a plain identifier is logged as `<invalid-name>`.
 
 If a step fails, go to the table below.
 

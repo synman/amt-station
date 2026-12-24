@@ -29,6 +29,12 @@ def test_the_dockerfile_copies_every_module_the_server_imports():
     assert "COPY console/pages ./pages" in text and "COPY console/static ./static" in text and "requirements.txt" in text
 
 
+def amt_log_switch_imports() -> set[str]:
+    tree = ast.parse((CONSOLE.parent / "amt_log_switch.py").read_text())
+    return {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {
+        n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+
+
 def test_the_console_runs_on_the_standard_library_and_the_pinned_requirement():
     third_party = set()
     for name in local_modules():
@@ -39,7 +45,9 @@ def test_the_console_runs_on_the_standard_library_and_the_pinned_requirement():
                 third_party.add(node.module.split(".")[0])
     import sys
     outside = {m for m in third_party - local_modules() if m not in sys.stdlib_module_names}
-    assert outside == {"cryptography"}
+    assert outside == {"cryptography", "amt_log_switch"}, "amt_log_switch is this repo's own, shared with the server"
+    assert "amt_log_switch.py ./" in (CONSOLE / "Dockerfile").read_text()
+    assert not amt_log_switch_imports() - set(sys.stdlib_module_names)
     assert re.search(r"^cryptography==\d+\.\d+\.\d+$", (CONSOLE / "requirements.txt").read_text(), re.M)
 
 

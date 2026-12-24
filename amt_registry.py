@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import os
 import re
 import threading
 from dataclasses import asdict, dataclass
+
+log = logging.getLogger("amt_mcp.registry")
 
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
@@ -117,7 +120,9 @@ def _refresh() -> None:
                 devices = devices_from_json(fh.read())
             DEVICES = devices
             _LOADED.update(path=path, mtime=mtime)
+            log.info("devices file loaded devices=%d", len(devices))
     except (OSError, ValueError) as ex:
+        log.warning("devices file unusable error=%s", type(ex).__name__)
         raise RuntimeError(f"devices_file_unusable:{type(ex).__name__}") from None
 
 

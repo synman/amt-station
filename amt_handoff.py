@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -29,6 +30,8 @@ from typing import Any
 from starlette.background import BackgroundTask
 from starlette.requests import Request
 from starlette.responses import FileResponse, PlainTextResponse, Response
+
+log = logging.getLogger("amt_mcp.handoff")
 
 BASE_URL_ENV = "AMT_PUBLIC_BASE_URL"
 STATE_DIR_ENV = "AMT_STATE_DIR"     # same variable amt_write reads; default ~/.amt-mcp
@@ -51,7 +54,7 @@ def _dir() -> Path:
     d = Path(os.environ.get(STATE_DIR_ENV) or Path.home() / ".amt-mcp") / "handoffs"
     try:
         st = os.lstat(d)
-    except FileNotFoundError:
+    except FileNotFoundError:   # the first handoff makes it
         d.parent.mkdir(parents=True, exist_ok=True)
         os.mkdir(d, 0o700)
         st = os.lstat(d)
@@ -73,7 +76,8 @@ def _reap(d: Path, now: float) -> None:
     for meta in d.glob("*.json"):
         try:
             expired = json.loads(meta.read_text())["expires"] < now
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError) as ex:
+            log.warning("handoff record unreadable, dropped error=%s", type(ex).__name__)
             expired = True
         if expired:
             (d / meta.stem).unlink(missing_ok=True)
@@ -94,7 +98,8 @@ def offer(path: str | Path) -> dict[str, Any]:
     target = d / token
     try:
         os.link(src, target)
-    except OSError:
+    except OSError as ex:
+        log.debug("handoff copied, not linked error=%s", type(ex).__name__)
         shutil.copyfile(src, target)
     os.chmod(target, 0o600)   # through a link this tightens the tool's file too, never loosens it
     digest = _sha256(target)
@@ -103,6 +108,7 @@ def offer(path: str | Path) -> dict[str, Any]:
     fd = os.open(d / f"{token}.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "w") as fh:
         json.dump(meta, fh)
+    log.info("handoff offered name=%s bytes=%d", src.name, meta["bytes"])   # never the url: its token is the key
     return {"url": f"{base}/handoffs/{token}", "sha256": digest, "expires_in_s": TTL_SECONDS,
             "url_note": "fetch once with a plain GET; the token in the url is its only key"}
 
@@ -125,16 +131,20 @@ async def download(request: Request) -> Response:
     try:
         os.rename(d / token, claimed)   # atomic claim: a second or concurrent fetch finds nothing
     except FileNotFoundError:
+        log.info("handoff refused reason=unknown_or_used")
         return missing
     try:
         meta = json.loads(meta_path.read_text())
         live = meta["expires"] >= time.time()
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError) as ex:
+        log.warning("handoff record unreadable error=%s", type(ex).__name__)
         meta, live = {}, False
     meta_path.unlink(missing_ok=True)
     if not live:
         claimed.unlink(missing_ok=True)
+        log.info("handoff refused reason=expired")
         return missing
+    log.info("handoff fetched name=%s", meta.get("name"))
     return FileResponse(claimed, filename=meta.get("name") or token, headers=_NO_STORE,
                         background=BackgroundTask(claimed.unlink, missing_ok=True))
 

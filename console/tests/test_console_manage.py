@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import threading
 import re
 from pathlib import Path
 
@@ -66,6 +67,7 @@ class Real:
 
     def __init__(self, fake, tmp_path, monkeypatch):
         self.fake, self.minted, self.probes = fake, [], []
+        self.door, self.running, self.closed = threading.Condition(), 0, False
         self.vdir = tmp_path / "fakevault"
         self.vdir.mkdir()
         cli = self.vdir / "fake_secrets.py"
@@ -107,14 +109,28 @@ class Real:
             raise OSError("connect timed out")
         return self.presented[ip]
 
-    @staticmethod
-    def wrap(name, fn):
+    def wrap(self, name, fn):
         def run(a):
+            with self.door:
+                if self.closed:
+                    return tool_error("the test is over")
+                self.running += 1
             try:
                 return fn(a)
             except (ValueError, KeyError, OSError, amt_vault.VaultError) as ex:         # what the gate's wrapper turns an exception into
                 return tool_error(f"Error executing tool {name}: {ex}")
+            finally:
+                with self.door:
+                    self.running -= 1
+                    self.door.notify_all()
         return run
+
+    def settle(self):
+        """No call outlives the test. A click a page sent as the test ended would otherwise run after the patches are undone,
+        with the real TLS read and the real devices file."""
+        with self.door:
+            self.closed = True
+            assert self.door.wait_for(lambda: self.running == 0, timeout=30), "a tool call is still running"
 
     @staticmethod
     def device_manage(a):
@@ -173,6 +189,7 @@ class Real:
 def real(tmp_path, fake_amt, monkeypatch):
     r = Real(fake_amt, tmp_path, monkeypatch)
     yield r
+    r.settle()
     r.cleanup()
 
 
@@ -498,11 +515,19 @@ def test_the_intake_id_is_in_no_log_line_even_when_the_request_is_refused_or_fau
     assert iid not in caplog.text and "/api/identities/intake/<id>" in caplog.text
 
 
+def test_a_call_that_arrives_after_the_test_runs_nothing(real, fake_amt):
+    real.settle()
+    out = fake_amt.results["amt_device_manage"]({"action": "edit", "device": KEY, "repin": True})
+    assert out["isError"] is True and real.probes == []
+
+
 def test_the_log_of_a_relay_names_no_url_no_value_and_no_entry(mg, fake_amt, real, caplog):
     caplog.set_level(logging.DEBUG)
     iid = mint(mg).json()["structured"]["intake_id"]
     relay(mg, iid, SENTINEL)
-    assert "/intake/" not in caplog.text.replace("/api/identities/intake/<id>", "") and SENTINEL not in caplog.text and f"{KEY}-amt" not in caplog.text
+    assert "/intake/" not in caplog.text.replace("/api/identities/intake/<id>", "") and SENTINEL not in caplog.text
+    console_lines = " ".join(r.getMessage() for r in caplog.records if r.name.startswith("amt_console"))     # amt-mcp, in this process too, may name its entry
+    assert "intake relayed ok=True" in console_lines and f"{KEY}-amt" not in console_lines
 
 
 def test_a_received_value_resumes_a_server_paused_on_its_refused_credential(mg, fake_amt, real):
