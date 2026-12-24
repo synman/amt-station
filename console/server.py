@@ -28,6 +28,7 @@ import json
 import logging
 import os
 import re
+import signal
 import sys
 import time
 import urllib.parse
@@ -721,8 +722,16 @@ def check_log_switch() -> None:
         _switch.check()
 
 
+def _stop(_signum, _frame) -> None:
+    log.info("stopping: SIGTERM")
+    sys.exit(0)
+
+
 def main() -> int:
     start_logging()
+    # In its container this process is PID 1, and the kernel drops a SIGTERM that PID 1 does not handle. Docker then waits
+    # out the whole stop limit and kills it, on every roll.
+    signal.signal(signal.SIGTERM, _stop)
     app = App(Config.from_env())
     if not app.auth.has_passkeys():
         log.warning("no passkey is enrolled: mint a code with deploy/amt_admin.py console enroll-code")

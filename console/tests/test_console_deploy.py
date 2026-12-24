@@ -1,7 +1,11 @@
 """The console's container and compose service: it ships every module it imports, and it can reach nothing of amt-mcp's."""
 import ast
 import re
+import signal
+import time
 from pathlib import Path
+
+from test_console_logging_conformity import _child
 
 CONSOLE = Path(__file__).resolve().parent.parent
 REPO = CONSOLE.parent
@@ -93,3 +97,22 @@ def test_no_page_script_or_mockup_of_the_console_names_meshcommander():
     assert len(files) > 40, "the scan found too few files to mean anything"
     hits = [f.relative_to(REPO).as_posix() for f in files if f.suffix != ".svg" and re.search(r"mesh\s*commander", f.read_text(errors="replace"), re.I)]
     assert hits == []
+
+
+def test_a_sigterm_stops_the_console_at_once_and_cleanly(tmp_path):
+    """Exit 0 means the console handled it. As PID 1 in its container, a SIGTERM with no handler does nothing at all."""
+    start, _ = _child(tmp_path / "log-switch")
+    process = start()
+    try:
+        for line in process.stderr:             # the listening line comes after the handler is set
+            if "amt-console on " in line:
+                break
+        sent = time.monotonic()
+        process.send_signal(signal.SIGTERM)
+        _, rest = process.communicate(timeout=10)
+        assert process.returncode == 0 and "stopping: SIGTERM" in rest
+        assert time.monotonic() - sent < 5
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
