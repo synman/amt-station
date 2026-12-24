@@ -11,7 +11,7 @@ import pytest
 import amt_write
 import mcp_client
 import power
-from console_fakes import BEARER, Authenticator, Console, check_mockups, enroll_first_passkey
+from console_fakes import BEARER, Authenticator, Console, check_mockups, enroll_first_passkey, hold_force, past_the_page_refresh
 from test_console_fleet import KEY, STATUS, device, tool_error, fc, me, settle, calls  # noqa: F401 - fixtures
 from test_console_fleet_browser import open_page, text
 
@@ -281,14 +281,6 @@ def sheet_kind(pg):
     return pg.evaluate("() => { const s = Array.from(document.querySelectorAll('.sheet.open')).pop(); return s ? { force: s.hasAttribute('data-force-sheet'), plain: s.hasAttribute('data-confirm-sheet'), call: s.querySelector('.call').textContent, title: s.querySelector('h2').textContent, say: s.querySelector('.consequence').textContent } : null; }")
 
 
-def hold_force(pg):
-    pg.wait_for_timeout(400)                               # the sheet slides up for 300 ms: measure the control where it rests
-    k = pg.query_selector(".sheet.open .force-control[data-hold]")
-    b = k.bounding_box()
-    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
-    pg.mouse.down(); pg.wait_for_timeout(1400); pg.mouse.up(); pg.wait_for_timeout(150)
-
-
 def confirm_plain(pg):
     pg.click(".sheet.open [data-confirm]")
 
@@ -527,11 +519,11 @@ def test_each_force_sheet_reads_as_the_mockup_does_and_its_second_sheet_repeats_
 
 
 def test_the_offered_set_is_read_when_the_page_opens_and_when_asked_never_on_a_timer(browser, pb, fake_amt):
-    ctx, pg = power_page(browser, pb)
+    ctx, pg = power_page(browser, pb, clock=True)
     try:
         reads = lambda: len([1 for t, _, _ in fake_amt.calls if t == "amt_wsman_get"])
         assert reads() == 1
-        pg.wait_for_timeout(5600)                                               # past the page's own 5 s refresh of the cached status
+        past_the_page_refresh(pg, f"/api/server/{KEY}")
         assert reads() == 1
         pg.click("#offered-reread"); pg.wait_for_timeout(300)
         assert reads() == 2
