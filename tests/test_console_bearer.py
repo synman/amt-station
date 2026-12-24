@@ -30,8 +30,6 @@ def _env(monkeypatch, caplog):
     monkeypatch.setenv(amt_gate.CONSOLE_HASH_ENV, CONSOLE_HASH)
     monkeypatch.delenv(amt_gate.TRANSPORT_ENV, raising=False)
     caplog.set_level(logging.INFO, logger=LOGGER)
-    yield
-    amt_gate._switch = None
 
 
 def _refused(res):

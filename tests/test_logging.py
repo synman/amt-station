@@ -37,17 +37,10 @@ REPLY = "<Envelope><Body><x>planted-answer-3307</x></Body></Envelope>"
 
 
 @pytest.fixture(autouse=True)
-def _logs(monkeypatch, tmp_path, caplog):
-    """The real setup, on a switch file of the test's own, put back afterwards."""
+def _logs(monkeypatch, tmp_path):
+    """The real setup, on a switch file of the test's own. `conftest.py` puts the logging back afterwards."""
     monkeypatch.setenv("AMT_LOG_SWITCH", str(tmp_path / "switch"))
     monkeypatch.setenv(amt_gate.TRANSPORT_ENV, "stdio")
-    root, package = logging.getLogger(), logging.getLogger("amt_mcp")
-    levels, handlers = (root.level, package.level), list(root.handlers)
-    yield
-    amt_gate._switch = None
-    root.setLevel(levels[0])
-    package.setLevel(levels[1])
-    root.handlers[:] = handlers
 
 
 @pytest.fixture
