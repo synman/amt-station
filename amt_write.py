@@ -148,11 +148,13 @@ def power(action: str = DEFAULT_POWER_ACTION, device: str = DEFAULT_DEVICE,
     dev, pw = _target(device)
     # AMT lists the states it will accept right now (live 2026-10-19: only hard reset and NMI at a
     # boot menu, eight states under Windows) and answers anything else with a bare ReturnValue 2.
-    # Refuse by name before sending. If the list cannot be read, AMT still decides.
+    # Refuse by name before sending. If AMT faults that read, AMT still
+    # decides. Any other failure (a refused password, a pin mismatch, no answer) stops here: sending
+    # anyway would be a second login attempt with a password AMT has just refused.
     try:
         available = amt_wsman.get("CIM_AssociatedPowerManagementService", device=device,
                                   password=pw).get("AvailableRequestedPowerStates")
-    except WsmanError:
+    except amt_wsman.WsmanFault:
         available = None
     offered = offered_power_actions(available)
     if offered is not None and action not in offered:

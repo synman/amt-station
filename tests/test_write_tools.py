@@ -1519,7 +1519,7 @@ def test_power_a_readback_that_fails_after_the_accepted_request_is_not_an_error(
     real = wire.transport
 
     def transport(device, xml, password=None):
-        if wirelib.parse_request(xml).op == "get":
+        if wirelib.parse_request(xml).op == "get" and power_calls(wire):   # only the read after the request
             raise failure
         return real(device, xml, password)
     monkeypatch.setattr(amt_wsman, "transport", transport)
@@ -1911,3 +1911,24 @@ def test_sol_says_the_text_was_sent_only_when_there_was_text(wire, monkeypatch, 
     with pytest.raises(amt_kvm.AmtError) as ex:
         amt_write.sol(text, confirmed=True)
     assert str(ex.value) == want
+
+
+@pytest.mark.parametrize("err", ["wsman_auth_failed_401", "tls_leaf_pin_mismatch", "wsman_unreachable:TimeoutError"])
+def test_power_sends_nothing_when_the_first_read_is_not_answered(wire, monkeypatch, err):
+    """A refused password must cost one login attempt, not two: a second can lock the AMT account."""
+    def refuse(*a, **k):
+        raise amt_wsman.WsmanError(err)
+
+    monkeypatch.setattr(amt_wsman, "get", refuse)
+    with pytest.raises(amt_wsman.WsmanError, match=f"^{err}$"):
+        amt_write.power("restart", confirmed=True)
+    assert power_calls(wire) == []
+
+
+def test_power_lets_amt_decide_when_it_faults_the_first_read(wire, monkeypatch):
+    def fault(*a, **k):
+        raise amt_wsman.WsmanFault("wsman_fault:no such class")
+
+    monkeypatch.setattr(amt_wsman, "get", fault)
+    assert amt_write.power("restart", confirmed=True)["applied"] is True
+    assert len(power_calls(wire)) == 1

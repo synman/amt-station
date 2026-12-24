@@ -1404,15 +1404,16 @@ def test_a_session_lost_after_the_logoff_went_out_says_it_was_sent(monkeypatch, 
     assert FakeKvm.instances[0].closed is True
 
 
-@pytest.mark.parametrize("stages", [None, ("login", "password", "shell")])
-def test_a_socket_lost_while_the_password_is_typed_is_a_typing_failure(monkeypatch, stages):
+@pytest.mark.parametrize("stages,lost_on", [
+    (None, WIN_PW), (("login", "password", "shell"), WIN_PW), (("login", "password", "shell"), WIN_USER)])
+def test_a_socket_lost_while_a_credential_is_typed_is_a_typing_failure(monkeypatch, stages, lost_on):
     if stages:
         FakeKvm.frames = [TTY[s] for s in stages]
     typed = FakeKvm.type_text
 
     def flaky(self, text):
         typed(self, text)
-        if text == WIN_PW:
+        if text == lost_on:
             raise OSError("redir_socket_closed_by_amt")
 
     monkeypatch.setattr(FakeKvm, "type_text", flaky)

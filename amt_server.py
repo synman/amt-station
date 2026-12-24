@@ -59,7 +59,7 @@ from amt_gate import (
 # This app's version-of-record, semver, bumped by hand with every change to a serving module
 # (hooks/version_bump_gate.py enforces the bump). build_server passes it as MCPServer(version=...),
 # which is what initialize reports. Never derive it from a library or package metadata.
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765

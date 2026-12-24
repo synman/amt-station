@@ -1565,7 +1565,7 @@ def _console_logon(session, dev: amt_registry.Device, out_dir: Path, cls: dict[s
     key_combo(session, ("ctrl",), "u")
     try:
         session.type_text(_account_name(user))
-    except amt_kvm.AmtError:
+    except (amt_kvm.AmtError, OSError):
         raise amt_kvm.AmtError("logon_type_failed") from None   # the engine would name a character
     session.named_key("enter")
     for _ in range(CONSOLE_PROMPT_CHECKS):

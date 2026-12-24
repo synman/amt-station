@@ -43,7 +43,7 @@ These are raised before any request to the device leaves. Fix the cause and call
 - `power_state_not_available: ...`: AMT does not offer that action now. Pick one from the list in the text.
 - `boot_target_not_allowed`: the target is not in the list above.
 - `unknown_device:<key>`: the device is not registered.
-- `This call requires the admin bearer token header`: nothing ran. Send the token; never guess one.
+- `this call requires the admin bearer token header`: nothing ran. Send the token; never guess one.
 - `tls_leaf_unpinned_refused`, `tls_leaf_pin_mismatch`: the device has no pin, or the certificate differs from it. The pin is checked on every connection, so these can also come on a later request of a call whose earlier request was already answered with a 401 challenge; that earlier request was refused and did not run. Check with `amt_devices` `pin_check`. Pin with `amt_device_manage` only after you compare the fingerprint with the AMT firmware setup. A mismatch can mean the certificate changed or another machine holds the address.
 
 ## Sent: outcome unknown

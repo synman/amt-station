@@ -36,7 +36,7 @@ Refused, nothing typed (raised before the session opens or before the first step
 - `open_no_frame`, `redir_open_timeout`, `redir_start_status_<N>`, `grab_no_frame`, `redir_socket_closed_by_amt`: the session did not open or gave no first frame, so nothing was typed. Read `amt_status` for the power state, wait, then retry once.
 
 Sent or possibly sent, screenshot first:
-- `console_input_failed:step_<i>:<kind>`: the engine failed on step `i`. Steps before `i` were typed. Take a screenshot and decide the next step from what shows. Never repeat the whole list.
+- `console_input_failed:step_<i>:<kind>`: the engine failed on step `i`. Steps before `i` were typed, and step `i` may be partly typed. Take a screenshot and decide the next step from what shows. Never repeat the whole list.
 - A result with `screenshot` null and `screenshot_error`: every step was sent and only the final frame was lost. Take a screenshot. Never resend the list.
 - `sol_text_sent_outcome_unknown:<type>` from `amt_sol`: the text may have been sent before the session was lost. Read the console with an empty `text` before you send it again.
 - `logoff_sent_outcome_unknown:<type>` from `amt_remote_logoff`: the logoff may have been sent. Take a screenshot first.
