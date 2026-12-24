@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from console_fakes import Authenticator, Console, check_mockups, enroll_first_passkey
+from console_fakes import Authenticator, Console, check_mockups, enroll_first_passkey, hold_force
 from test_console_embed import KEY, Hosts, all_tokens, hosts, viewer  # noqa: F401 - fixtures
 from test_console_fleet import STATUS, tool_error
 from test_console_fleet_browser import WIDTHS, browser, calls, open_page, read_all, text, walk  # noqa: F401 - fixtures
@@ -546,15 +546,6 @@ def spy(pg):
     return pg.evaluate("() => window.__calls()")
 
 
-def hold_to_fire(pg, ms=1400):
-    pg.wait_for_timeout(450)                                            # the sheet slides in for 300 ms: measure where it rests
-    box = pg.query_selector(".sheet.open .force-control").bounding_box()
-    pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    pg.mouse.down()
-    pg.wait_for_timeout(ms)
-    pg.mouse.up()
-
-
 def test_start_mirror_is_a_plain_sheet_with_the_exact_call_and_one_call_per_confirm(browser, eb, hosts, fake_amt):
     seat(eb, hosts, "m", "free")
     ctx, pg = open_page(browser, eb, f"/server/{KEY}/console")
@@ -628,7 +619,7 @@ def test_stopping_a_mirror_an_agent_started_is_the_hold_and_only_a_hold_sends_it
         assert [a for a in calls(fake_amt, "amt_mirror_link", KEY) if a["action"] == "stop"] == []
         pg.keyboard.press("Escape")
         pg.click("[data-stop=mirror]")
-        hold_to_fire(pg)
+        hold_force(pg)
         pg.wait_for_selector('#kvm-session[data-mirror-state="stopped"]')
         assert pg.evaluate("() => window.__forceFireCount()") == 1
         assert [a for a in calls(fake_amt, "amt_mirror_link", KEY) if a["action"] == "stop"] == [{"device": KEY, "action": "stop", "confirmed": True}]
@@ -931,9 +922,10 @@ def test_a_held_enter_on_a_macro_opens_one_sheet_and_sends_nothing(browser, eb, 
         pg.wait_for_selector("#macro-grid button")
         pg.focus("#macro-grid button:nth-child(1)")
         pg.evaluate("() => { window.__opens = 0; document.addEventListener('sheet-open', () => window.__opens++, true); }")
+        pg.clock.install()
         pg.keyboard.down("Enter")
         for _ in range(20):
-            pg.keyboard.down("Enter"); pg.wait_for_timeout(33)
+            pg.keyboard.down("Enter"); pg.clock.run_for(33)
         pg.keyboard.up("Enter")
         assert pg.evaluate("() => window.__opens") == 1                         # one deliberate activation opened one sheet
         assert pg.evaluate("() => window.__callCount()") == 0 and input_results(fake_amt) == []
@@ -1036,7 +1028,7 @@ def test_stopping_a_terminal_is_plain_for_the_consoles_own_idle_one_and_the_hold
         pg.wait_for_selector("[data-stop=terminal]")
         pg.click("[data-stop=terminal]")
         assert pg.query_selector(".sheet.open[data-force-sheet]") is not None and sheet_text(pg).startswith(f"Stop the terminal an agent started on {KEY}")
-        hold_to_fire(pg)
+        hold_force(pg)
         pg.wait_for_selector('#sol-session[data-serial-state="stopped"]')
         assert pg.evaluate("() => window.__forceFireCount()") == 1 and spy(pg)[0]["forced"] is True
     finally:
