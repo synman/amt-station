@@ -1240,15 +1240,15 @@ About 800 test functions (a grep count of `def test_`); many are parametrized, a
 
 ### 13.1 Running tests
 
-The suite is configured in `pyproject.toml` to run on every core with work stealing
-(`-n auto --dist worksteal`, needs `pytest-xdist`). Browser tests need Playwright and Chromium;
+The suite is configured in `pyproject.toml` to run on 4 workers with work stealing
+(`-n 4 --dist worksteal`, needs `pytest-xdist`). Browser tests need Playwright and Chromium;
 without them they skip with a message saying the browser immutables were **not** checked.
 
 ```bash
 pip install -r console/requirements.txt 'mcp[skills]>=2.4,<3' pytest pytest-xdist pytest-timeout httpx pillow playwright jsonschema
 python3 -m playwright install chromium
 
-python3 -m pytest console/tests                                   # the console, on every core
+python3 -m pytest console/tests                                   # the console, on 4 workers
 python3 -m pytest console/tests -n 0                              # one process
 python3 -m pytest console/tests/test_console_power.py             # one file
 python3 -m pytest console/tests -k "embed and not browser"        # a subset by name

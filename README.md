@@ -156,7 +156,7 @@ The version of record is `__version__` in `amt_server.py`, plain semver `MAJOR.M
 ```bash
 pip install pytest pytest-xdist pytest-timeout httpx pillow playwright
 python3 -m playwright install chromium
-python3 -m pytest              # every core (pytest-xdist); -n 0 runs one process
+python3 -m pytest              # 4 workers (pytest-xdist); -n 0 runs one process, -n auto every core
 ```
 
 About 2,950 tests, a few minutes on a laptop. No AMT host is contacted: AMT is mocked, and `tests/host_guard.py` refuses any connection that leaves the machine and fails the test that tried.

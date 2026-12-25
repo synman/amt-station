@@ -36,8 +36,9 @@ amt_skill_files = "skills"
 "vendor.xterm" = ["*.js", "*.css", "LICENSE.*", "README.md"]
 
 [tool.pytest.ini_options]
-# The suite is mostly headless-browser tests: run it on every core, with work stealing so the slow pieces (mockup and page verifier parts,
-# force matrices) do not pile up on one worker. Needs pytest-xdist; `-n 0` runs it in one process. `-p no:xdist` fails on these addopts.
-addopts = "-n auto --dist worksteal"
+# The suite is mostly headless-browser tests: run it on 4 workers, with work stealing so the slow pieces (mockup and page verifier parts,
+# force matrices) do not pile up on one worker. Each worker starts its own Chrome, and on a shared machine a run on every core starves the
+# other work. Needs pytest-xdist; `-n 0` runs it in one process and `-n auto` on every core. `-p no:xdist` fails on these addopts.
+addopts = "-n 4 --dist worksteal"
 # One hung test ends by itself instead of holding the run. Needs pytest-timeout. The page verifier's longest part sets the length.
 timeout = 600
