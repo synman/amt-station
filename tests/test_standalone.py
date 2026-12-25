@@ -15,6 +15,7 @@ the scan only for that reason. Adapted from the vault app's standalone test.
 from __future__ import annotations
 
 import ast
+import functools
 import re
 import subprocess
 import sys
@@ -46,6 +47,7 @@ SKIP_DIRS = {".git", "node_modules", "dist", "__pycache__", ".pytest_cache", ".r
 LOCK_FILES = {"package-lock.json"}
 
 
+@functools.cache
 def tracked_files() -> list[Path]:
     res = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True)
     if res.returncode == 0 and res.stdout:
