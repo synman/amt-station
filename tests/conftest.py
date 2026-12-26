@@ -15,6 +15,9 @@ def _hermetic_amt_state(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("AMT_SHOT_DIR", str(tmp_path_factory.mktemp("amt-shots")))
     # A deployed container sets the public base URL; tests opt in to handoffs explicitly.
     monkeypatch.delenv("AMT_PUBLIC_BASE_URL", raising=False)
+    # The server's main() sets this one itself. Set and removed here, it goes back to what it was after every test.
+    monkeypatch.setenv("AMT_TRANSPORT", "")
+    monkeypatch.delenv("AMT_TRANSPORT")
 
 
 @pytest.fixture(autouse=True)
