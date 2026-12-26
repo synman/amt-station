@@ -107,10 +107,12 @@ PAGES = [  # name, path, the selector that says the page has its content; sheets
 IDLE = {"logs": "#log-read", "inventory": "#inv-reread", "amt-settings": "#set-reread"}
 
 
-def open_built(browser, vw, name, path, ready, width, scheme, **kw):
-    """The page in a fresh context (signed out for the sign-in page), settled: its content is in and no read of the page is out."""
+def open_built(browser, vw, name, path, ready, width, scheme, before=None, in_flight=True, wait_ms=15000, **kw):
+    """The page in a fresh context (signed out for the sign-in page), settled: its content is in and no read of the page is out. `before` gets the
+    context before its first request; `in_flight` says that a call is running on both sessions, as in this file's world (live_verify.py has none)."""
     if name == "signin":
         ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme, **kw)
+        if before: before(ctx)
         pg = ctx.new_page()
         pg.errors, pg.requests = [], []
         pg.on("console", lambda m: pg.errors.append(m.text) if m.type == "error" else None)
@@ -118,14 +120,12 @@ def open_built(browser, vw, name, path, ready, width, scheme, **kw):
         pg.on("request", lambda r: pg.requests.append(r.url))
         pg.goto(f"{vw.origin}{path}")
     else:
-        ctx, pg = open_page(browser, vw, path, width=width, scheme=scheme, **kw)
-    pg.set_default_timeout(15000)
+        ctx, pg = open_page(browser, vw, path, width=width, scheme=scheme, before=before, **kw)
+    pg.set_default_timeout(wait_ms)
     pg.wait_for_selector(ready, state="attached")
     if name in IDLE:
         pg.wait_for_function("sel => !document.querySelector(sel).hasAttribute('aria-disabled')", arg=IDLE[name])
-    if name == "console":
-        pg.wait_for_selector("#agent-strip:not([hidden])")
-    if name == "serial":
+    if in_flight and name in ("console", "serial"):
         pg.wait_for_selector("#agent-strip:not([hidden])")
     if name in ("status", "fleet"):
         pg.wait_for_selector(".scard .pill, #srv-pill .pill")
@@ -246,9 +246,9 @@ def axe_fails(pg, name, th, w):
     return [(name, th, w, "axe", v["id"], v["impact"], v["help"], v["nodes"]) for v in found]
 
 
-def verify_render(browser, vw, fake_amt, cm, spec, th, w, stats):
+def verify_render(browser, vw, fake_amt, cm, spec, th, w, stats, **opening):
     name, path, ready, sheets = spec
-    ctx, pg = open_built(browser, vw, name, path, ready, w, th)
+    ctx, pg = open_built(browser, vw, name, path, ready, w, th, **opening)
     fails = []
     try:
         states = sign_in_states(pg) if name == "signin" else [(None, None)]

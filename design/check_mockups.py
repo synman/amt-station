@@ -85,7 +85,7 @@ STATE_BG = {
     "data-session": {"held_console": "ext.live.container", "held_agent": "ext.live.container", "ider": "ext.live.container", "recording": "ext.live.container",
                      "controlling": "ext.live.container", "consent_pending": "ext.live.container", "unmount_held": "ext.live.container",
                      "held_other": "m3.error_container", "paused": "m3.error_container", "agent_typing": "m3.surface_container_highest",
-                     "sol_free": None, "unknown": None},
+                     "free": None, "sol_free": None, "unknown": None},
 }
 # immutable 6: tools whose `device` is optional or absent; write tools and the actions that need no confirmed
 NO_DEVICE = {"amt_images", "amt_devices", "amt_identities", "amt_identity_manage", "amt_captures"}

@@ -1235,6 +1235,8 @@ All bearers and secrets in tests are throwaway sentinels.
 | `test_console_theme.py` | `theme.css` equals the tokens; token coverage; no color literal outside tokens |
 | `test_console_deploy.py` | The Dockerfile and compose service ship every module and mount nothing of amt-mcp's |
 | `test_console_verifier.py` | The built-client verifier (below) and the mockup run |
+| `test_live_verify.py` | `live_verify.py`, the verifier's run on a deployed console (below), on a console with no session held |
+| `test_console_state_table.py` | Every session state the client paints has a row in the verifier's state table |
 
 About 800 test functions (a grep count of `def test_`); many are parametrized, and with Playwright installed pytest collected 1,354 cases from `console/tests` at the time of writing (the browser modules are skipped without it, so the count is lower there).
 
@@ -1272,6 +1274,32 @@ axe-core 4.11.4 (`console/tests/vendor/axe-core/`, MPL-2.0, its SHA-256 pinned b
 **test-only**: never serve it from the console, never add it to the image, never fetch it. A
 rule may be turned off only in `AXE_OFF` in that file, with a written reason; it is empty today,
 and `color-contrast` may never be listed. A new page must be added to `PAGES` there.
+
+`console/tests/live_verify.py` runs the same verifier on a **deployed** console: every page,
+the four widths, both themes. It prints `FAILS n`, writes the result as JSON and exits 1 when
+n is not 0:
+
+```bash
+AMT_SECRETS_CLI=... AMT_ADMIN_DEPLOY_DIR=... AMT_ADMIN_SSH_ENTRY=... \
+  python3 console/tests/live_verify.py --origin https://amt-console.example.com \
+    --device my-server-1 --out live_verify.json
+```
+
+The three variables are those of `deploy/amt_admin.py`. The live run differs from the suite's in
+four ways:
+
+- **Console and Serial may show no frame.** They frame a mirror or a terminal only while one
+  runs. The live run takes the panel that says why there is none (`stopped`, `other`,
+  `consent`, `unreachable`) as the settled page. A panel that still reads, or reports a fault,
+  never settles, and that is a failure.
+- **No phone height ceiling.** It is a ratchet on the fixtures (designer ruling 2026-10-22,
+  `docs/ux-design-2026-10-20.md`). A live page is as long as the host's data.
+- **No confirmation sheet, and no write.** The browser stops every request that is not a read
+  before it leaves, and counts it as a failure.
+- **It signs in with a passkey of its own.** The run enrolls one probe passkey through a
+  one-time code, removes it by its exact name at the end, and checks that the passkey list is as
+  it was before. While it exists it is a full sign-in to the console, so get the console owner's
+  word before you run it.
 
 ### 13.3 The mockup verifier and the force-control pins
 
