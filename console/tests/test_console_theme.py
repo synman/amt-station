@@ -11,6 +11,7 @@ import pytest
 
 import make_theme
 from console_fakes import check_mockups
+from log_checks import Env
 
 REPO = Path(make_theme.__file__).resolve().parent.parent
 TOKENS = json.loads((REPO / "design" / "tokens.json").read_text())
@@ -104,7 +105,7 @@ def test_a_wrong_recorded_ratio_would_be_caught():
 # -- immutables 2 and 3 need material-color-utilities (design/requirements.txt), which the main venv lacks ----------
 
 def run_token_script():
-    env = dict(os.environ)
+    env = Env(os.environ)
     extra = os.environ.get("AMT_MCU_PATH")
     if extra:
         env["PYTHONPATH"] = extra + os.pathsep + env.get("PYTHONPATH", "")

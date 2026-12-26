@@ -23,6 +23,7 @@ import pytest
 
 import amt_registry
 import amt_upload
+from log_checks import Env
 
 REAL_RUN = subprocess.run           # the container scripts run for real, against the fake CLI below
 
@@ -100,8 +101,8 @@ class Nas:
             toks = shlex.split(remote)
             self.store.write_text(json.dumps(self.container))
             done = REAL_RUN([sys.executable, "-c", toks[toks.index("-c") + 1]], input=input, text=True,
-                            capture_output=True, env={**os.environ, "AMT_SECRETS_CLI": str(self.cli),
-                                                      "FAKE_CONTAINER_VAULT": str(self.store)})
+                            capture_output=True, env=Env({**os.environ, "AMT_SECRETS_CLI": str(self.cli),
+                                                          "FAKE_CONTAINER_VAULT": str(self.store)}))
             return subprocess.CompletedProcess(argv, done.returncode, done.stdout, done.stderr) \
                 if done.returncode == 0 else subprocess.CompletedProcess(argv, done.returncode, "", done.stderr)
         if remote.startswith("cat "):

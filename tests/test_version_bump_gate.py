@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from log_checks import Env
 
 REPO = Path(__file__).resolve().parents[1]
 GATE = REPO / "hooks" / "version_bump_gate.py"
@@ -28,13 +29,13 @@ def _mod():
 
 
 def _git(cwd, *args, check=True):
-    env = dict(os.environ, **GIT_ENV)
+    env = Env(os.environ, **GIT_ENV)
     return subprocess.run(["git", "-c", "commit.gpgsign=false"] + list(args), cwd=cwd, env=env,
                           capture_output=True, text=True, check=check)
 
 
 def _run_gate(cwd, *args):
-    env = dict(os.environ, **GIT_ENV)
+    env = Env(os.environ, **GIT_ENV)
     return subprocess.run([sys.executable, str(GATE)] + list(args), cwd=cwd, env=env,
                           capture_output=True, text=True)
 
