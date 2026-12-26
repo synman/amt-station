@@ -105,7 +105,8 @@ def test_a_read_passes_the_guard(request_):
     call("amt_power", device="a", action="restart", confirmed=True), call("amt_mirror_link", device="a", action="stop"), call("amt_images", action="delete", confirmed=True),
     call("amt_screenshot", device="a"), call("amt_unknown"), ("POST", "/api/call", "not json"), ("POST", "/api/call", None), ("POST", "/api/call", "[]"),
     ("POST", "/api/call", '{"tool": [], "arguments": {}}'), ("POST", "/api/call", '{"tool": "amt_ider", "arguments": 3}'),
-    ("POST", "/api/sequence", "{}"), ("POST", "/api/passkeys/verify", "{}"), ("POST", "/auth/signout", "{}"), ("DELETE", "/api/fleet", None)])
+    ("POST", "/api/sequence", "{}"), ("POST", "/api/passkeys/verify", "{}"), ("POST", "/auth/signout", "{}"), ("DELETE", "/api/fleet", None),
+    ("DELETE", "/api/embed/key", None), ("PUT", *call("amt_logs", device="a")[1:])])
 def test_anything_else_is_stopped(request_):
     assert not L.is_read(*request_)
 
