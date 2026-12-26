@@ -35,7 +35,7 @@ import test_console_verifier as V  # noqa: E402 - imported before the browser st
 SETTLED = ("stopped", "other", "consent", "unreachable")        # the states of embed.js that say why there is no frame; the rest are not settled
 SCREENS = {"console": "#kvm-screen", "serial": "#sol-screen"}
 READ_ACTIONS = ("status", "list", "verify")
-WAIT_MS = 25000                                                 # a live host answers slower than the scripted one
+WAIT_MS = 70000                                                 # past the console's own 60 s limit on a call: a slow answer is not a page that hung
 STATS = ("renders", *V.PROBE_KEYS)
 
 

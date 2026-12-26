@@ -7,6 +7,7 @@ import types
 import pytest
 
 import live_verify as L
+import server
 import test_console_verifier as V
 from test_console_embed import hosts, viewer  # noqa: F401 - fixtures
 from test_console_embed_browser import seat, sent_writes
@@ -76,6 +77,11 @@ def test_a_page_that_never_settles_is_a_failure_and_the_run_goes_on(browser, idl
     stats, fails = L.run(browser, idle, KEY, widths=[1024], themes=["light"], pages=[never, SPECS["settings"]])
     assert [f[:4] for f in fails] == [("settings", "light", 1024, "did-not-settle"), ("run", "", 0, "renders-missing")] and stats["renders"] == 1
     assert "300ms" in fails[0][5]                                 # the live run's own wait, not the suite's
+
+
+def test_the_wait_outlasts_the_consoles_own_limit_on_a_call():
+    """On 2026-12-25 a good inventory read took 26.5 s on a live host, and the 25 s wait called the page dead. Past this limit the page has its answer."""
+    assert L.WAIT_MS >= (server.Config().mcp_timeout + 5) * 1000
 
 
 def test_the_height_ceiling_alone_is_left_out(browser, monkeypatch):
